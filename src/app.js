@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const webhookRoutes = require('./routes/webhook');
 const trackRoutes = require('./routes/track');
+const adminTestRoutes = require('./routes/adminTest');
 
 const app = express();
 
@@ -38,15 +39,16 @@ app.use(
 
 app.set('trust proxy', 1);
 
-// Serve static UI files
+// Serve static UI files from src/public
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Local test route — only in non-production
-if (process.env.NODE_ENV !== 'production') {
-  const adminTestRoutes = require('./routes/adminTest');
-  app.use('/admin-test', adminTestRoutes);
-}
+// Redirect root to the tracking UI
+app.get('/', (req, res) => {
+  res.redirect('/track-ui.html');
+});
 
+// API & test routes
+app.use('/admin-test', adminTestRoutes);
 app.use('/webhook', webhookRoutes);
 app.use('/track', trackRoutes);
 
