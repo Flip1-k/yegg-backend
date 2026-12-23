@@ -5,49 +5,172 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yegg — Checkout</title>
   <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --primary: #0f172a;
+      --accent: #2563eb;
+      --green: #16a34a;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 16px;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, sans-serif; background: #f5f6f8; padding: 20px; color: #111827; }
-    .wrap { max-width: 720px; margin: 0 auto; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .top a { text-decoration: none; color: #1a1a2e; font-weight: 600; font-size: 14px; }
-    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 40px;
+    }
+    .topbar {
+      background: #0f172a;
+      color: #fff;
+      padding: 14px 16px;
+    }
+    .topbar-inner {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .topbar a { color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; }
+    .wrap { max-width: 760px; margin: 20px auto; padding: 0 16px; }
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    .card h2 { font-size: 17px; font-weight: 800; margin-bottom: 14px; }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #f1f5f9;
+      gap: 10px;
+    }
     .item:last-child { border-bottom: none; }
-    .total { font-weight: 700; font-size: 16px; margin-top: 12px; text-align: right; }
-    label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; }
-    input, textarea { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
-    .btn { padding: 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: 700; background: #1a1a2e; color: #fff; font-size: 15px; width: 100%; margin-top: 14px; }
-    .msg { margin-top: 10px; font-size: 14px; }
+    .item-name { font-weight: 700; font-size: 14px; }
+    .item-price { font-size: 12px; color: var(--muted); }
+    .qty-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #f1f5f9;
+      border-radius: 10px;
+      padding: 4px 8px;
+    }
+    .qty-btn {
+      border: none;
+      background: #fff;
+      width: 26px; height: 26px;
+      border-radius: 6px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 17px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 2px solid #f1f5f9;
+    }
+    label { display: block; font-size: 12px; font-weight: 700; margin: 12px 0 5px; color: #334155; }
+    input, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: #2563eb; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      background: #0f172a;
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+      margin-top: 16px;
+    }
+    .btn:hover { background: #1e293b; }
+    .msg { margin-top: 12px; font-size: 14px; }
     .error { color: #dc2626; }
     .ok { color: #16a34a; }
+    .success-box {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 14px;
+    }
+    .success-box a {
+      display: inline-block;
+      margin-top: 10px;
+      background: #16a34a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="top">
+  <div class="topbar">
+    <div class="topbar-inner">
       <a href="/store.html">← All Shops</a>
+      <span style="font-weight:700;">Yegg Checkout</span>
       <a href="/vendor.html">Vendor Portal</a>
     </div>
+  </div>
 
+  <div class="wrap">
     <div class="card">
-      <h1 style="font-size:18px;margin-bottom:10px;">Your Cart</h1>
+      <h2>Your Order</h2>
       <div id="cartItems">Loading...</div>
-      <div id="total" class="total"></div>
+      <div id="totalRow" class="total-row" style="display:none;">
+        <span>Total</span>
+        <span id="totalText">0 GMD</span>
+      </div>
     </div>
 
     <div class="card" id="checkoutForm">
-      <h1 style="font-size:18px;margin-bottom:10px;">Delivery Details</h1>
-      <label>Your Phone Number</label>
-      <input id="phone" placeholder="+220..." />
+      <h2>Delivery Details</h2>
+      <label>Phone Number (WhatsApp)</label>
+      <input id="phone" placeholder="+220 7xx xxxx" />
+
       <label>Delivery Address</label>
       <input id="address" placeholder="e.g. Serrekunda, Westfield" />
-      <label>Delivery Latitude (optional)</label>
-      <input id="lat" placeholder="13.4443" />
-      <label>Delivery Longitude (optional)</label>
-      <input id="lng" placeholder="-16.6780" />
-      <label>Notes (optional)</label>
-      <textarea id="notes" rows="2"></textarea>
-      <button class="btn" onclick="placeOrder()">Place Order & Get Live Tracking Link</button>
+
+      <div class="row">
+        <div>
+          <label>Delivery Lat (optional)</label>
+          <input id="lat" placeholder="13.4443" />
+        </div>
+        <div>
+          <label>Delivery Lng (optional)</label>
+          <input id="lng" placeholder="-16.6780" />
+        </div>
+      </div>
+
+      <label>Notes for Rider (optional)</label>
+      <textarea id="notes" rows="2" placeholder="Gate colour, landmark, etc."></textarea>
+
+      <button class="btn" id="placeBtn" onclick="placeOrder()">Place Order &amp; Track Live</button>
       <div id="msg" class="msg"></div>
     </div>
   </div>
@@ -63,10 +186,12 @@
     function renderCart() {
       const cart = getCart();
       const el = document.getElementById('cartItems');
-      const totalEl = document.getElementById('total');
+      const totalRow = document.getElementById('totalRow');
+      const totalText = document.getElementById('totalText');
+
       if (!cart.length) {
-        el.innerHTML = '<p style="font-size:14px;color:#6b7280;">Your cart is empty. <a href="/store.html">Browse shops</a></p>';
-        totalEl.textContent = '';
+        el.innerHTML = '<p style="color:#64748b;font-size:14px;">Your cart is empty. <a href="/store.html" style="color:#2563eb;font-weight:700;">Browse shops →</a></p>';
+        totalRow.style.display = 'none';
         return;
       }
       let total = 0;
@@ -74,19 +199,30 @@
         total += i.price * i.quantity;
         return `
           <div class="item">
-            <div><strong>${i.name}</strong> <span style="color:#6b7280;">x${i.quantity}</span></div>
-            <div>${(i.price * i.quantity).toFixed(2)} GMD
-              <button style="margin-left:8px;background:#fee2e2;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;color:#b91c1c;" onclick="removeItem(${idx})">Remove</button>
+            <div>
+              <div class="item-name">${i.name}</div>
+              <div class="item-price">${i.price.toFixed(2)} GMD each</div>
+            </div>
+            <div class="qty-box">
+              <button class="qty-btn" onclick="changeQty(${idx}, -1)">−</button>
+              <span style="font-weight:700;font-size:13px;">${i.quantity}</span>
+              <button class="qty-btn" onclick="changeQty(${idx}, 1)">+</button>
+            </div>
+            <div style="font-weight:800;font-size:14px;min-width:70px;text-align:right;">
+              ${(i.price * i.quantity).toFixed(2)} GMD
             </div>
           </div>
         `;
       }).join('');
-      totalEl.textContent = 'Total: ' + total.toFixed(2) + ' GMD';
+      totalRow.style.display = 'flex';
+      totalText.textContent = total.toFixed(2) + ' GMD';
     }
 
-    function removeItem(idx) {
+    function changeQty(idx, delta) {
       const cart = getCart();
-      cart.splice(idx, 1);
+      if (!cart[idx]) return;
+      cart[idx].quantity += delta;
+      if (cart[idx].quantity <= 0) cart.splice(idx, 1);
       saveCart(cart);
       renderCart();
     }
@@ -94,13 +230,25 @@
     async function placeOrder() {
       const msg = document.getElementById('msg');
       msg.className = 'msg';
+      msg.textContent = '';
       const cart = getCart();
-      if (!cart.length) { msg.className = 'msg error'; msg.textContent = 'Cart is empty.'; return; }
+      if (!cart.length) {
+        msg.className = 'msg error';
+        msg.textContent = 'Your cart is empty.';
+        return;
+      }
       const phone = document.getElementById('phone').value.trim();
       const address = document.getElementById('address').value.trim();
-      if (!phone || !address) { msg.className = 'msg error'; msg.textContent = 'Phone and delivery address are required.'; return; }
+      if (!phone || !address) {
+        msg.className = 'msg error';
+        msg.textContent = 'Phone number and delivery address are required.';
+        return;
+      }
 
-      msg.textContent = 'Placing order...';
+      const btn = document.getElementById('placeBtn');
+      btn.disabled = true;
+      btn.textContent = 'Placing order...';
+
       try {
         const latVal = document.getElementById('lat').value;
         const lngVal = document.getElementById('lng').value;
@@ -121,18 +269,22 @@
         if (!res.ok) throw new Error(data.error || 'Order failed');
 
         localStorage.removeItem('yegg_cart');
-        msg.className = 'msg ok';
         msg.innerHTML = `
-          <div><strong>Order Placed!</strong> Order #: ${data.orderNumber}</div>
-          <div style="margin-top:8px;">
-            <a href="${data.trackUrl}" target="_blank" style="color:#2563eb;font-weight:700;">Open Live Map Tracking →</a>
+          <div class="success-box">
+            <strong>Order Placed!</strong>
+            <div style="margin-top:4px;font-size:13px;">Order #: <code>${data.orderNumber}</code></div>
+            <div style="margin-top:4px;font-size:13px;">Total: <strong>${Number(data.total).toFixed(2)} GMD</strong></div>
+            <a href="${data.trackUrl}" target="_blank">Open Live Map Tracking →</a>
           </div>
         `;
-        document.getElementById('cartItems').innerHTML = '<p style="font-size:14px;color:#6b7280;">Cart cleared.</p>';
-        document.getElementById('total').textContent = '';
+        document.getElementById('cartItems').innerHTML = '<p style="color:#64748b;font-size:14px;">Order submitted.</p>';
+        document.getElementById('totalRow').style.display = 'none';
+        btn.textContent = 'Order Placed ✓';
       } catch (err) {
         msg.className = 'msg error';
         msg.textContent = err.message;
+        btn.disabled = false;
+        btn.textContent = 'Place Order & Track Live';
       }
     }
 
