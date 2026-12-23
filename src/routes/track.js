@@ -1,5 +1,6 @@
 const express = require('express');
 const { z } = require('zod');
+const pool = require('../db/pool');
 const {
   verifyTrackingToken,
   getOrderByNumber,
@@ -12,6 +13,23 @@ const trackQuerySchema = z.object({
   sig: z.string().length(32),
 });
 
+// Public order list for admin dispatch page (limited to 25 latest orders)
+router.get('/list-orders', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT order_number, status, pickup_address, delivery_address, created_at
+       FROM orders
+       ORDER BY created_at DESC
+       LIMIT 25`
+    );
+    res.json({ orders: result.rows });
+  } catch (err) {
+    console.error('List orders error:', err.message);
+    res.status(500).json({ error: 'Could not load orders' });
+  }
+});
+
+// GET /track/:orderNumber?sig=<32-char>
 router.get('/:orderNumber', async (req, res) => {
   const { orderNumber } = req.params;
   const parsed = trackQuerySchema.safeParse(req.query);
