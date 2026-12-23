@@ -5,19 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yegg Rider — Live Location</title>
   <style>
-    body { font-family: system-ui, sans-serif; padding: 20px; background: #f5f6f8; }
-    .card { max-width: 480px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
-    button { width: 100%; padding: 12px; margin-top: 10px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; background: #1a1a2e; color: #fff; font-size: 14px; }
+    body { font-family: system-ui, sans-serif; padding: 20px; background: #f4f6fb; color: #0f172a; }
+    .card { max-width: 500px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+    h1 { font-size: 19px; margin-bottom: 6px; }
+    p { font-size: 13px; color: #64748b; margin-bottom: 14px; }
+    button { width: 100%; padding: 12px; margin-top: 10px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; background: #0f172a; color: #fff; font-size: 14px; }
     button.status { background: #2563eb; }
-    .log { font-size: 12px; color: #4b5563; margin-top: 14px; background: #f9fafb; padding: 10px; border-radius: 8px; word-break: break-all; }
+    button.sim { background: #f59e0b; color: #0f172a; }
+    .log { font-size: 12px; color: #334155; margin-top: 14px; background: #f8fafc; padding: 10px; border-radius: 8px; word-break: break-all; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Yegg Rider Tracker</h1>
-    <p style="font-size:13px;color:#6b7280;">Keep this page open while delivering to broadcast your live location to the customer.</p>
+    <p>Keep this page open to broadcast live GPS to the customer map. On PC without GPS, use the simulator button below.</p>
 
-    <div class="log" id="log">Waiting for GPS...</div>
+    <div class="log" id="log">Waiting...</div>
+
+    <button class="sim" onclick="startSimulation()">▶ Simulate Moving Rider (Demo)</button>
+    <button onclick="stopSimulation()" style="background:#e2e8f0;color:#0f172a;">■ Stop Simulation</button>
 
     <button class="status" onclick="updateStatus('picked_up', 'Picked up item')">Mark Picked Up</button>
     <button class="status" onclick="updateStatus('in_transit', 'On the way')">Mark In Transit</button>
@@ -31,32 +37,57 @@
     const sig = params.get('sig');
     const log = document.getElementById('log');
 
-    if (!order || !sig) {
-      log.textContent = 'Missing order or sig in URL.';
-    } else {
-      const riderName = prompt('Enter rider name:', 'Modou') || 'Yegg Rider';
+    let simTimer = null;
+    let simStep = 0;
 
-      function sendLocation(lat, lng) {
-        fetch('/rider/location', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ order, sig, lat, lng, riderName }),
-        }).then(r => r.json()).then(d => {
-          log.textContent = `Broadcasting live at ${lat.toFixed(5)}, ${lng.toFixed(5)} (${new Date().toLocaleTimeString()})`;
-        }).catch(() => {
-          log.textContent = 'Error sending location';
-        });
-      }
+    async function sendLocation(lat, lng, riderName = 'Modou') {
+      const res = await fetch('/rider/location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order, sig, lat, lng, riderName }),
+      });
+      if (!res.ok) throw new Error('Failed to send location');
+      log.textContent = `Broadcasting live at ${lat.toFixed(5)}, ${lng.toFixed(5)} (${new Date().toLocaleTimeString()})`;
+    }
 
-      if (navigator.geolocation) {
-        navigator.geolocation.watchPosition(
-          pos => sendLocation(pos.coords.latitude, pos.coords.longitude),
-          err => { log.textContent = 'GPS error: ' + err.message; },
-          { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
-        );
-      } else {
-        log.textContent = 'Geolocation not supported';
-      }
+    async function startSimulation() {
+      if (!order || !sig) { log.textContent = 'Missing order or sig in URL.'; return; }
+      stopSimulation();
+      simStep = 0;
+
+      // Fetch order to get pickup and delivery coordinates
+      const res = await fetch(`/track/${encodeURIComponent(order)}?sig=${encodeURIComponent(sig)}`);
+      if (!res.ok) { log.textContent = 'Could not load order for simulation.'; return; }
+      const data = await res.json();
+
+      const pLat = Number(data.pickupLat || 13.4785);
+      const pLng = Number(data.pickupLng || -16.6810);
+      const dLat = Number(data.deliveryLat || 13.4443);
+      const dLng = Number(data.deliveryLng || -16.6780);
+
+      const totalSteps = 20;
+      log.textContent = 'Simulation started...';
+
+      simTimer = setInterval(async () => {
+        const t = Math.min(simStep / totalSteps, 1);
+        const lat = pLat + (dLat - pLat) * t;
+        const lng = pLng + (dLng - pLng) * t;
+        try {
+          await sendLocation(lat, lng, 'Modou (Simulated)');
+        } catch (err) {
+          log.textContent = err.message;
+        }
+        simStep++;
+        if (simStep > totalSteps) {
+          stopSimulation();
+          log.textContent = 'Simulation complete — rider arrived at delivery.';
+        }
+      }, 2000);
+    }
+
+    function stopSimulation() {
+      if (simTimer) clearInterval(simTimer);
+      simTimer = null;
     }
 
     async function updateStatus(status, note) {
@@ -67,6 +98,14 @@
       });
       const data = await res.json();
       log.textContent = 'Status updated: ' + (data.status || status);
+    }
+
+    if (navigator.geolocation && order && sig) {
+      navigator.geolocation.watchPosition(
+        pos => sendLocation(pos.coords.latitude, pos.coords.longitude, 'Modou').catch(() => {}),
+        err => { log.textContent = 'GPS not available on this device (' + err.message + '). Use Simulate button.'; },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
     }
   </script>
 </body>

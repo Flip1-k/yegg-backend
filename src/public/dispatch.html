@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg — Admin Dispatch</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 20px; color: #0f172a; }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    h1 { font-size: 20px; margin-bottom: 12px; }
+    h2 { font-size: 16px; margin-bottom: 10px; }
+    label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 4px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn { padding: 10px 16px; border-radius: 8px; border: none; background: #0f172a; color: #fff; font-weight: 700; cursor: pointer; margin-top: 10px; }
+    .btn.secondary { background: #e2e8f0; color: #0f172a; }
+    .order-item { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .msg { margin-top: 10px; font-size: 13px; color: #16a34a; }
+    .error { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Yegg Admin Dispatch</h1>
+
+    <div class="card">
+      <h2>Admin Key</h2>
+      <input id="adminKey" value="yegg_admin_2026" onchange="saveKey()" />
+      <p style="font-size:12px;color:#64748b;margin-top:4px;">Default key is <code>yegg_admin_2026</code> unless changed in Railway <code>ADMIN_KEY</code>.</p>
+    </div>
+
+    <div class="card">
+      <h2>Create Rider</h2>
+      <div class="row">
+        <div><label>Name</label><input id="rName" placeholder="Modou Ceesay" /></div>
+        <div><label>Phone</label><input id="rPhone" placeholder="+2207001234" /></div>
+      </div>
+      <label>PIN (4–10 digits)</label>
+      <input id="rPin" placeholder="1234" />
+      <button class="btn" onclick="createRider()">Create Rider</button>
+      <div id="riderMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Active Riders</h2>
+      <div id="riderList">Loading...</div>
+    </div>
+
+    <div class="card">
+      <h2>Recent Orders &amp; Assign</h2>
+      <div id="orderList">Loading...</div>
+    </div>
+  </div>
+
+  <script>
+    let adminKey = localStorage.getItem('yegg_admin_key') || 'yegg_admin_2026';
+    document.getElementById('adminKey').value = adminKey;
+
+    function saveKey() {
+      adminKey = document.getElementById('adminKey').value.trim();
+      localStorage.setItem('yegg_admin_key', adminKey);
+      loadRiders();
+    }
+
+    async function createRider() {
+      const msg = document.getElementById('riderMsg');
+      msg.className = 'msg'; msg.textContent = 'Creating...';
+      try {
+        const res = await fetch('/rider-auth/admin/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({
+            name: document.getElementById('rName').value.trim(),
+            phone: document.getElementById('rPhone').value.trim(),
+            pin: document.getElementById('rPin').value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed');
+        msg.textContent = 'Rider created: ' + data.rider.name;
+        loadRiders();
+      } catch (err) {
+        msg.className = 'msg error'; msg.textContent = err.message;
+      }
+    }
+
+    async function loadRiders() {
+      const el = document.getElementById('riderList');
+      const res = await fetch('/rider-auth/admin/list', { headers: { 'X-Admin-Key': adminKey } });
+      if (!res.ok) { el.textContent = 'Invalid admin key'; return; }
+      const data = await res.json();
+      el.innerHTML = (data.riders || []).map(r => `
+        <div class="order-item">
+          <div><strong>${r.name}</strong> (${r.phone}) · ID: ${r.id}</div>
+          <span style="font-size:12px;color:#16a34a;">Active</span>
+        </div>
+      `).join('') || 'No riders yet.';
+    }
+
+    async function loadOrders() {
+      const el = document.getElementById('orderList');
+      const res = await fetch('/track/list-orders'); // public debug endpoint we'll add
+      if (!res.ok) { el.textContent = 'Could not load orders'; return; }
+      const data = await res.json();
+      const ridersRes = await fetch('/rider-auth/admin/list', { headers: { 'X-Admin-Key': adminKey } });
+      const riders = ridersRes.ok ? (await ridersRes.json()).riders || [] : [];
+
+      el.innerHTML = (data.orders || []).slice(0, 15).map(o => `
+        <div class="order-item">
+          <div>
+            <strong>${o.order_number}</strong><br/>
+            <small>${o.pickup_address} → ${o.delivery_address}</small>
+          </div>
+          <div>
+            <select id="sel-${o.order_number}" style="width:180px;">
+              <option value="">Select rider</option>
+              ${riders.map(r => `<option value="${r.id}">${r.name} (${r.phone})</option>`).join('')}
+            </select>
+            <button class="btn secondary" onclick="assignOrder('${o.order_number}')">Assign</button>
+          </div>
+        </div>
+      `).join('') || 'No orders.';
+    }
+
+    async function assignOrder(orderNumber) {
+      const sel = document.getElementById('sel-' + orderNumber);
+      const riderId = parseInt(sel.value, 10);
+      if (!riderId) { alert('Select a rider first'); return; }
+      const res = await fetch('/rider-auth/admin/assign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ orderNumber, riderId }),
+      });
+      const data = await res.json();
+      if (!res.ok) alert(data.error || 'Failed');
+      else alert('Assigned to rider!');
+    }
+
+    loadRiders();
+    loadOrders();
+  </script>
+</body>
+</html>

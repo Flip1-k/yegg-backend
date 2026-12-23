@@ -1,0 +1,209 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { z } = require('zod');
+const pool = require('../db/pool');
+const { jwtSecret } = require('../config/env');
+const { requireRiderAuth } = require('../middleware/riderAuth');
+const { addTrackingEvent, getOrderByNumber } = require('../services/orderService');
+const { getIO } = require('../socket');
+
+const router = express.Router();
+
+function requireAdminKey(req, res, next) {
+  const key = req.get('X-Admin-Key') || req.query.key;
+  const adminKey = process.env.ADMIN_KEY || 'yegg_admin_2026';
+  if (!key || key !== adminKey) {
+    return res.status(403).json({ error: 'Admin key required' });
+  }
+  next();
+}
+
+// ---- ADMIN: Create a rider ----
+const createRiderSchema = z.object({
+  name: z.string().min(2).max(120),
+  phone: z.string().min(6).max(32),
+  pin: z.string().min(4).max(10),
+});
+
+router.post('/admin/create', requireAdminKey, async (req, res) => {
+  try {
+    const parsed = createRiderSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid rider data', details: parsed.error.issues });
+
+    const { name, phone, pin } = parsed.data;
+    const pinHash = await bcrypt.hash(pin, 10);
+
+    const result = await pool.query(
+      `INSERT INTO riders (name, phone, pin_hash) VALUES ($1,$2,$3)
+       RETURNING id, name, phone, active, created_at`,
+      [name, phone, pinHash]
+    );
+
+    res.status(201).json({ rider: result.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(400).json({ error: 'Phone number already registered for a rider' });
+    }
+    console.error('Create rider error:', err.message);
+    res.status(500).json({ error: 'Could not create rider' });
+  }
+});
+
+// ---- ADMIN: List all riders ----
+router.get('/admin/list', requireAdminKey, async (req, res) => {
+  const result = await pool.query(`SELECT id, name, phone, active, created_at FROM riders ORDER BY created_at DESC`);
+  res.json({ riders: result.rows });
+});
+
+// ---- ADMIN: Assign order to rider ----
+router.post('/admin/assign', requireAdminKey, async (req, res) => {
+  try {
+    const { orderNumber, riderId } = req.body;
+    if (!orderNumber || !riderId) return res.status(400).json({ error: 'orderNumber and riderId required' });
+
+    const r = await pool.query(`SELECT id, name FROM riders WHERE id = $1 AND active = TRUE`, [riderId]);
+    const rider = r.rows[0];
+    if (!rider) return res.status(404).json({ error: 'Rider not found or inactive' });
+
+    const o = await pool.query(`SELECT * FROM orders WHERE order_number = $1`, [orderNumber]);
+    const order = o.rows[0];
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+
+    await pool.query(
+      `UPDATE orders SET rider_id = $1, rider_name = $2, updated_at = NOW() WHERE order_number = $3`,
+      [rider.id, rider.name, orderNumber]
+    );
+
+    await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `Assigned to rider ${rider.name}`);
+
+    const io = getIO();
+    if (io) {
+      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: order.status || 'pending' });
+    }
+
+    res.json({ ok: true, rider, orderNumber });
+  } catch (err) {
+    console.error('Assign rider error:', err.message);
+    res.status(500).json({ error: 'Could not assign rider' });
+  }
+});
+
+// ---- RIDER: Login ----
+router.post('/login', async (req, res) => {
+  try {
+    const { phone, pin } = req.body;
+    if (!phone || !pin) return res.status(400).json({ error: 'Phone and PIN required' });
+
+    const result = await pool.query(`SELECT * FROM riders WHERE phone = $1 AND active = TRUE LIMIT 1`, [phone.trim()]);
+    const rider = result.rows[0];
+    if (!rider) return res.status(401).json({ error: 'Invalid phone or PIN' });
+
+    const ok = await bcrypt.compare(pin, rider.pin_hash);
+    if (!ok) return res.status(401).json({ error: 'Invalid phone or PIN' });
+
+    const token = jwt.sign(
+      { role: 'rider', riderId: rider.id, name: rider.name, phone: rider.phone },
+      jwtSecret,
+      { expiresIn: '7d' }
+    );
+
+    res.json({ rider: { id: rider.id, name: rider.name, phone: rider.phone }, token });
+  } catch (err) {
+    console.error('Rider login error:', err.message);
+    res.status(500).json({ error: 'Could not login rider' });
+  }
+});
+
+// ---- RIDER: Get my assigned orders ----
+router.get('/orders', requireRiderAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT o.order_number, o.status, o.customer_phone, o.pickup_address, o.delivery_address,
+              o.description, o.total_amount, o.pickup_lat, o.pickup_lng, o.delivery_lat, o.delivery_lng,
+              o.rider_lat, o.rider_lng, o.created_at
+       FROM orders o
+       WHERE o.rider_id = $1
+       ORDER BY o.created_at DESC`,
+      [req.rider.id]
+    );
+    res.json({ orders: result.rows });
+  } catch (err) {
+    console.error('Rider orders error:', err.message);
+    res.status(500).json({ error: 'Could not load orders' });
+  }
+});
+
+// ---- RIDER: Update status (picked_up, in_transit, out_for_delivery, delivered) ----
+const statusSchema = z.object({
+  status: z.enum(['picked_up', 'in_transit', 'out_for_delivery', 'delivered']),
+  note: z.string().max(300).optional().or(z.literal('')),
+});
+
+router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) => {
+  try {
+    const { orderNumber } = req.params;
+    const parsed = statusSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid status' });
+
+    const o = await pool.query(
+      `SELECT * FROM orders WHERE order_number = $1 AND rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    const order = o.rows[0];
+    if (!order) return res.status(404).json({ error: 'Order not found or not assigned to you' });
+
+    const { status, note } = parsed.data;
+    await addTrackingEvent(orderNumber, status, order.delivery_address || '', note || `Status updated to ${status}`);
+
+    const io = getIO();
+    if (io) {
+      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status });
+    }
+
+    res.json({ ok: true, status });
+  } catch (err) {
+    console.error('Rider status error:', err.message);
+    res.status(500).json({ error: 'Could not update status' });
+  }
+});
+
+// ---- RIDER: Broadcast live location (JWT authenticated) ----
+router.post('/orders/:orderNumber/location', requireRiderAuth, async (req, res) => {
+  try {
+    const { orderNumber } = req.params;
+    const { lat, lng } = req.body;
+    if (typeof lat !== 'number' || typeof lng !== 'number') {
+      return res.status(400).json({ error: 'lat and lng must be numbers' });
+    }
+
+    const o = await pool.query(
+      `SELECT * FROM orders WHERE order_number = $1 AND rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    if (!o.rows[0]) return res.status(404).json({ error: 'Order not assigned to you' });
+
+    await pool.query(
+      `UPDATE orders SET rider_lat = $1, rider_lng = $2, rider_name = $3, updated_at = NOW() WHERE order_number = $4`,
+      [lat, lng, req.rider.name, orderNumber]
+    );
+
+    const io = getIO();
+    if (io) {
+      io.to(`order:${orderNumber}`).emit('rider_location', {
+        order: orderNumber,
+        lat,
+        lng,
+        riderName: req.rider.name,
+        timestamp: Date.now(),
+      });
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Rider location error:', err.message);
+    res.status(500).json({ error: 'Could not update location' });
+  }
+});
+
+module.exports = router;

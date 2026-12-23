@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg — Rider Login</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 24px; }
+    .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    p { font-size: 13px; color: #64748b; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+    input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    button { width: 100%; padding: 12px; margin-top: 16px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+    .msg { margin-top: 12px; font-size: 13px; color: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Yegg Rider Portal</h1>
+    <p>Sign in with your phone number and PIN.</p>
+    <label>Phone Number</label>
+    <input id="phone" placeholder="+2207001234" />
+    <label>PIN</label>
+    <input id="pin" type="password" placeholder="1234" />
+    <button onclick="login()">Login</button>
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <script>
+    async function login() {
+      const msg = document.getElementById('msg');
+      msg.textContent = 'Logging in...';
+      try {
+        const res = await fetch('/rider-auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: document.getElementById('phone').value.trim(),
+            pin: document.getElementById('pin').value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+        localStorage.setItem('yegg_rider_token', data.token);
+        localStorage.setItem('yegg_rider', JSON.stringify(data.rider));
+        window.location.href = '/rider-portal.html';
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    }
+  </script>
+</body>
+</html>

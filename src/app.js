@@ -6,6 +6,7 @@ const webhookRoutes = require('./routes/webhook');
 const trackRoutes = require('./routes/track');
 const adminTestRoutes = require('./routes/adminTest');
 const riderRoutes = require('./routes/rider');
+const riderAuthRoutes = require('./routes/riderAuth');
 const vendorRoutes = require('./routes/vendor');
 const buyerOrderRoutes = require('./routes/buyerOrders');
 
@@ -44,6 +45,7 @@ app.get('/', (req, res) => {
 app.use('/admin-test', adminTestRoutes);
 app.use('/vendor', vendorRoutes);
 app.use('/orders', buyerOrderRoutes);
+app.use('/rider-auth', riderAuthRoutes);
 app.use('/webhook', webhookRoutes);
 app.use('/track', trackRoutes);
 app.use('/rider', riderRoutes);

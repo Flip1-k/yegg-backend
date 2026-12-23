@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg — Rider Portal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 16px; color: #0f172a; }
+    .wrap { max-width: 600px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .top h1 { font-size: 19px; }
+    .card { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    .order-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+    .order-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .status { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-picked_up { background: #dbeafe; color: #1e40af; }
+    .status-in_transit { background: #cffafe; color: #155e75; }
+    .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
+    .status-delivered { background: #dcfce7; color: #166534; }
+    .addr { font-size: 13px; margin: 4px 0; }
+    .btn { width: 100%; padding: 11px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; margin-top: 8px; background: #0f172a; color: #fff; }
+    .btn.blue { background: #2563eb; }
+    .btn.green { background: #16a34a; }
+    .btn.secondary { background: #e2e8f0; color: #0f172a; }
+    .live-box { font-size: 12px; background: #f0fdf4; border: 1px solid #86efac; padding: 8px 10px; border-radius: 8px; margin-top: 8px; color: #166534; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1 id="riderTitle">Rider Portal</h1>
+      <button class="btn secondary" style="width:auto;margin:0;padding:8px 14px;" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:16px;margin-bottom:8px;">Assigned Deliveries</h2>
+      <div id="orders">Loading...</div>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem('yegg_rider_token');
+    const riderRaw = localStorage.getItem('yegg_rider');
+    if (!token || !riderRaw) window.location.href = '/rider-login.html';
+    const rider = JSON.parse(riderRaw);
+    document.getElementById('riderTitle').textContent = rider.name + ' — Rider';
+
+    let watchId = null;
+
+    function authHeaders() {
+      return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+    }
+
+    function logout() {
+      localStorage.removeItem('yegg_rider_token');
+      localStorage.removeItem('yegg_rider');
+      window.location.href = '/rider-login.html';
+    }
+
+    async function loadOrders() {
+      const el = document.getElementById('orders');
+      const res = await fetch('/rider-auth/orders', { headers: authHeaders() });
+      if (res.status === 401) { logout(); return; }
+      const data = await res.json();
+      const orders = data.orders || [];
+      if (!orders.length) {
+        el.innerHTML = '<p style="font-size:13px;color:#64748b;">No deliveries assigned yet.</p>';
+        return;
+      }
+      el.innerHTML = orders.map(o => `
+        <div class="order-card">
+          <div class="order-header">
+            <strong style="font-size:14px;">${o.order_number}</strong>
+            <span class="status status-${o.status}">${o.status.replace(/_/g,' ')}</span>
+          </div>
+          <div class="addr"><strong>Pickup:</strong> ${o.pickup_address}</div>
+          <div class="addr"><strong>Deliver to:</strong> ${o.delivery_address}</div>
+          <div class="addr"><strong>Buyer:</strong> ${o.customer_phone}</div>
+          ${o.status !== 'delivered' ? `
+            <button class="btn blue" onclick="pickUp('${o.order_number}')">✅ Picked Up Item & Start Live Tracking</button>
+            <button class="btn" onclick="setStatus('${o.order_number}','in_transit')">🚚 In Transit</button>
+            <button class="btn" onclick="setStatus('${o.order_number}','out_for_delivery')">📦 Out for Delivery</button>
+            <button class="btn green" onclick="setStatus('${o.order_number}','delivered')">🏁 Mark Delivered</button>
+          ` : `<div class="live-box">Delivered ✓</div>`}
+          <div class="live-box" id="gps-${o.order_number}"></div>
+        </div>
+      `).join('');
+    }
+
+    async function pickUp(orderNumber) {
+      await setStatus(orderNumber, 'picked_up');
+      startGps(orderNumber);
+    }
+
+    async function setStatus(orderNumber, status) {
+      const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/status`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ status, note: 'Updated by rider' }),
+      });
+      if (!res.ok) { alert('Could not update status'); return; }
+      if (status === 'delivered') stopGps();
+      loadOrders();
+    }
+
+    function startGps(orderNumber) {
+      stopGps();
+      if (!navigator.geolocation) {
+        document.getElementById('gps-' + orderNumber).textContent = 'GPS not supported on this device.';
+        return;
+      }
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          const { latitude, longitude } = pos.coords;
+          const box = document.getElementById('gps-' + orderNumber);
+          if (box) box.textContent = `Live GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/location`, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({ lat: latitude, lng: longitude }),
+          });
+        },
+        (err) => {
+          const box = document.getElementById('gps-' + orderNumber);
+          if (box) box.textContent = 'GPS error: ' + err.message;
+        },
+        { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 }
+      );
+    }
+
+    function stopGps() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>
