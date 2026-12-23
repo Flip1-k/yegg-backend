@@ -226,4 +226,45 @@ router.delete('/products/:id', requireVendorAuth, async (req, res) => {
   }
 });
 
+// ---- Public Storefront Endpoints ----
+
+// GET /vendor/public/list  (all active vendors)
+router.get('/public/list', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, slug, phone, whatsapp, address, lat, lng
+       FROM vendors WHERE active = TRUE ORDER BY created_at DESC`
+    );
+    res.json({ vendors: result.rows });
+  } catch (err) {
+    console.error('Public vendor list error:', err.message);
+    res.status(500).json({ error: 'Could not load vendors' });
+  }
+});
+
+// GET /vendor/public/:slug  (single vendor + its available products)
+router.get('/public/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const vRes = await pool.query(
+      `SELECT id, name, slug, phone, whatsapp, address, lat, lng
+       FROM vendors WHERE slug = $1 AND active = TRUE LIMIT 1`,
+      [slug]
+    );
+    const vendor = vRes.rows[0];
+    if (!vendor) return res.status(404).json({ error: 'Shop not found' });
+
+    const pRes = await pool.query(
+      `SELECT id, name, description, price, image_url, available
+       FROM products WHERE vendor_id = $1 AND available = TRUE ORDER BY created_at DESC`,
+      [vendor.id]
+    );
+
+    res.json({ vendor, products: pRes.rows });
+  } catch (err) {
+    console.error('Public shop error:', err.message);
+    res.status(500).json({ error: 'Could not load shop' });
+  }
+});
+
 module.exports = router;
