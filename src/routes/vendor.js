@@ -132,7 +132,7 @@ const productSchema = z.object({
   name: z.string().min(1).max(160),
   description: z.string().max(1000).optional().or(z.literal('')),
   price: z.number().nonnegative(),
-  image_url: z.string().max(500).optional().or(z.literal('')),
+  image_url: z.string().max(500000).optional().or(z.literal('')),
   available: z.boolean().optional(),
 });
 
@@ -147,7 +147,9 @@ router.get('/products', requireVendorAuth, async (req, res) => {
 router.post('/products', requireVendorAuth, async (req, res) => {
   try {
     const parsed = productSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'Invalid product', details: parsed.error.issues });
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid product', details: parsed.error.issues });
+    }
 
     const { name, description, price, image_url, available } = parsed.data;
     const result = await pool.query(
@@ -168,7 +170,9 @@ router.put('/products/:id', requireVendorAuth, async (req, res) => {
     if (!id) return res.status(400).json({ error: 'Invalid id' });
 
     const parsed = productSchema.partial().safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'Invalid product' });
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid product', details: parsed.error.issues });
+    }
 
     const current = await pool.query(
       `SELECT * FROM products WHERE id = $1 AND vendor_id = $2`,

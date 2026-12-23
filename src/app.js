@@ -17,7 +17,7 @@ app.use(helmet({
 app.use(express.urlencoded({ extended: false }));
 app.use(
   express.json({
-    limit: '100kb',
+    limit: '2mb',
     verify: (req, res, buf) => {
       req.rawBody = buf;
     },
