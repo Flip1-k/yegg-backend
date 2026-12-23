@@ -7,25 +7,29 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f6f8; color: #1a1a2e; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f4f6fb; color: #0f172a; }
     #map { height: 55vh; width: 100%; z-index: 1; }
-    .panel { padding: 16px; max-width: 600px; margin: 0 auto; background: #fff; border-radius: 16px 16px 0 0; margin-top: -16px; position: relative; z-index: 2; box-shadow: 0 -4px 20px rgba(0,0,0,0.08); }
-    .header h1 { font-size: 18px; }
-    .order-id { font-family: monospace; font-size: 12px; background: #f0f2f5; padding: 4px 8px; border-radius: 4px; display: inline-block; margin: 8px 0; }
-    .status-badge { display: inline-block; padding: 4px 10px; border-radius: 16px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-left: 6px; }
-    .status-pending { background: #fff3cd; color: #856404; }
-    .status-picked_up { background: #cce5ff; color: #004085; }
-    .status-in_transit { background: #d1ecf1; color: #0c5460; }
-    .status-out_for_delivery { background: #e2d9f3; color: #4a2d7a; }
-    .status-delivered { background: #d4edda; color: #155724; }
-    .timeline { margin-top: 14px; border-left: 2px solid #e0e0e0; padding-left: 14px; }
-    .event { position: relative; padding-bottom: 12px; }
-    .event::before { content: ''; position: absolute; left: -20px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #1a1a2e; }
-    .event-title { font-weight: 600; font-size: 13px; }
-    .event-meta { font-size: 11px; color: #6b7280; }
-    .addresses { margin-top: 12px; font-size: 13px; }
-    .error { color: #dc2626; padding: 24px; text-align: center; }
-    .rider-info { background: #f0f4ff; padding: 8px 12px; border-radius: 8px; font-size: 13px; margin-top: 8px; }
+    .panel { padding: 18px 16px 28px; max-width: 600px; margin: -18px auto 0; background: #fff; border-radius: 20px 20px 0 0; position: relative; z-index: 2; box-shadow: 0 -6px 24px rgba(15,23,42,0.1); }
+    .header h1 { font-size: 20px; font-weight: 800; }
+    .order-id { font-family: monospace; font-size: 12px; background: #f1f5f9; padding: 5px 10px; border-radius: 6px; display: inline-block; margin: 8px 0; color: #334155; }
+    .status-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; margin-left: 6px; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-picked_up { background: #dbeafe; color: #1e40af; }
+    .status-in_transit { background: #cffafe; color: #155e75; }
+    .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
+    .status-delivered { background: #dcfce7; color: #166534; }
+    .timeline { margin-top: 16px; border-left: 2px solid #e2e8f0; padding-left: 16px; }
+    .event { position: relative; padding-bottom: 14px; }
+    .event::before { content: ''; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #0f172a; border: 2px solid #fff; box-shadow: 0 0 0 2px #0f172a; }
+    .event-title { font-weight: 700; font-size: 13px; }
+    .event-meta { font-size: 11px; color: #64748b; margin-top: 2px; }
+    .addresses { margin-top: 16px; font-size: 13px; background: #f8fafc; padding: 12px; border-radius: 10px; }
+    .addresses div { margin-bottom: 6px; }
+    .addresses div:last-child { margin-bottom: 0; }
+    .error { color: #dc2626; padding: 24px; text-align: center; font-size: 14px; }
+    .rider-info { background: #eff6ff; color: #1e40af; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; margin-top: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; display: inline-block; margin-right: 6px; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
   </style>
 </head>
 <body>
@@ -52,7 +56,6 @@
       out_for_delivery: 'Out for Delivery', delivered: 'Delivered',
     };
 
-    // Fallback coordinates (Banjul/Serrekunda area) if order has no lat/lng yet
     const DEFAULT_CENTER = [13.4549, -16.5790];
 
     const map = L.map('map').setView(DEFAULT_CENTER, 13);
@@ -63,14 +66,27 @@
     let pickupMarker = null;
     let deliveryMarker = null;
     let riderMarker = null;
+    let routeLine = null;
 
     function setMarker(lat, lng, label, color) {
       const icon = L.divIcon({
         className: '',
-        html: `<div style="background:${color};width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px ${color};"></div>`,
-        iconSize: [14, 14]
+        html: `<div style="background:${color};width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px ${color}, 0 2px 6px rgba(0,0,0,0.3);"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
       });
       return L.marker([lat, lng], { icon }).bindPopup(label).addTo(map);
+    }
+
+    function ensureRiderInfoEl() {
+      let el = document.querySelector('.rider-info');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'rider-info';
+        el.textContent = 'Rider: Assigning...';
+        details.appendChild(el);
+      }
+      return el;
     }
 
     if (!orderNumber || !sig) {
@@ -93,11 +109,19 @@
           if (order.deliveryLat && order.deliveryLng) {
             deliveryMarker = setMarker(order.deliveryLat, order.deliveryLng, 'Delivery: ' + order.deliveryAddress, '#dc2626');
           }
+
+          // Draw dashed route line between pickup and delivery if both exist
+          if (order.pickupLat && order.pickupLng && order.deliveryLat && order.deliveryLng) {
+            routeLine = L.polyline(
+              [[order.pickupLat, order.pickupLng], [order.deliveryLat, order.deliveryLng]],
+              { color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.7 }
+            ).addTo(map);
+            map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+          }
+
           if (order.riderLat && order.riderLng) {
             riderMarker = setMarker(order.riderLat, order.riderLng, 'Rider: ' + (order.riderName || 'Yegg'), '#2563eb');
             map.setView([order.riderLat, order.riderLng], 14);
-          } else if (order.pickupLat && order.pickupLng) {
-            map.setView([order.pickupLat, order.pickupLng], 13);
           }
 
           const eventsHtml = order.events.map(e => `
@@ -110,8 +134,8 @@
           details.innerHTML = `
             <div class="timeline">${eventsHtml || '<div class="event-meta">No events yet.</div>'}</div>
             <div class="addresses">
-              <div>Pickup: ${order.pickupAddress}</div>
-              <div>Delivery: ${order.deliveryAddress}</div>
+              <div><strong>Pickup:</strong> ${order.pickupAddress}</div>
+              <div><strong>Delivery:</strong> ${order.deliveryAddress}</div>
             </div>
             <div class="rider-info">Rider: ${order.riderName || 'Assigning...'}</div>
           `;
@@ -123,13 +147,15 @@
       // Live rider updates
       socket.on('rider_location', (data) => {
         if (data.order !== orderNumber) return;
+        const latlng = [data.lat, data.lng];
         if (!riderMarker) {
           riderMarker = setMarker(data.lat, data.lng, 'Rider: ' + data.riderName, '#2563eb');
         } else {
-          riderMarker.setLatLng([data.lat, data.lng]);
+          riderMarker.setLatLng(latlng);
         }
-        map.setView([data.lat, data.lng], 15);
-        document.querySelector('.rider-info').textContent = 'Rider: ' + data.riderName + ' (live)';
+        map.panTo(latlng);
+        const infoEl = ensureRiderInfoEl();
+        infoEl.innerHTML = `<span><span class="live-dot"></span>Rider: ${data.riderName} (live)</span><span>${data.lat.toFixed(4)}, ${data.lng.toFixed(4)}</span>`;
       });
 
       socket.on('order_status', (data) => {
