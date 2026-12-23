@@ -59,8 +59,12 @@
     const DEFAULT_CENTER = [13.4549, -16.5790];
 
     const map = L.map('map').setView(DEFAULT_CENTER, 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors'
+
+    // CARTO Voyager tiles (production-friendly, no 403 block)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 20
     }).addTo(map);
 
     let pickupMarker = null;
@@ -103,25 +107,23 @@
             <span class="status-badge status-${order.status}" id="statusBadge">${statusLabels[order.status] || order.status}</span>
           `;
 
-          if (order.pickupLat && order.pickupLng) {
-            pickupMarker = setMarker(order.pickupLat, order.pickupLng, 'Pickup: ' + order.pickupAddress, '#16a34a');
-          }
-          if (order.deliveryLat && order.deliveryLng) {
-            deliveryMarker = setMarker(order.deliveryLat, order.deliveryLng, 'Delivery: ' + order.deliveryAddress, '#dc2626');
-          }
+          const pLat = order.pickupLat || 13.4785;
+          const pLng = order.pickupLng || -16.6810;
+          const dLat = order.deliveryLat || 13.4443;
+          const dLng = order.deliveryLng || -16.6780;
 
-          // Draw dashed route line between pickup and delivery if both exist
-          if (order.pickupLat && order.pickupLng && order.deliveryLat && order.deliveryLng) {
-            routeLine = L.polyline(
-              [[order.pickupLat, order.pickupLng], [order.deliveryLat, order.deliveryLng]],
-              { color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.7 }
-            ).addTo(map);
-            map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
-          }
+          pickupMarker = setMarker(pLat, pLng, 'Pickup: ' + order.pickupAddress, '#16a34a');
+          deliveryMarker = setMarker(dLat, dLng, 'Delivery: ' + order.deliveryAddress, '#dc2626');
+
+          routeLine = L.polyline(
+            [[pLat, pLng], [dLat, dLng]],
+            { color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.75 }
+          ).addTo(map);
+
+          map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
 
           if (order.riderLat && order.riderLng) {
             riderMarker = setMarker(order.riderLat, order.riderLng, 'Rider: ' + (order.riderName || 'Yegg'), '#2563eb');
-            map.setView([order.riderLat, order.riderLng], 14);
           }
 
           const eventsHtml = order.events.map(e => `
@@ -144,7 +146,7 @@
           orderInfo.innerHTML = '<div class="error">' + err.message + '</div>';
         });
 
-      // Live rider updates
+      // Live rider updates via Socket.IO
       socket.on('rider_location', (data) => {
         if (data.order !== orderNumber) return;
         const latlng = [data.lat, data.lng];
