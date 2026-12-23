@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg Delivery — Live Tracking</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f6f8; color: #1a1a2e; }
+    #map { height: 55vh; width: 100%; z-index: 1; }
+    .panel { padding: 16px; max-width: 600px; margin: 0 auto; background: #fff; border-radius: 16px 16px 0 0; margin-top: -16px; position: relative; z-index: 2; box-shadow: 0 -4px 20px rgba(0,0,0,0.08); }
+    .header h1 { font-size: 18px; }
+    .order-id { font-family: monospace; font-size: 12px; background: #f0f2f5; padding: 4px 8px; border-radius: 4px; display: inline-block; margin: 8px 0; }
+    .status-badge { display: inline-block; padding: 4px 10px; border-radius: 16px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-left: 6px; }
+    .status-pending { background: #fff3cd; color: #856404; }
+    .status-picked_up { background: #cce5ff; color: #004085; }
+    .status-in_transit { background: #d1ecf1; color: #0c5460; }
+    .status-out_for_delivery { background: #e2d9f3; color: #4a2d7a; }
+    .status-delivered { background: #d4edda; color: #155724; }
+    .timeline { margin-top: 14px; border-left: 2px solid #e0e0e0; padding-left: 14px; }
+    .event { position: relative; padding-bottom: 12px; }
+    .event::before { content: ''; position: absolute; left: -20px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #1a1a2e; }
+    .event-title { font-weight: 600; font-size: 13px; }
+    .event-meta { font-size: 11px; color: #6b7280; }
+    .addresses { margin-top: 12px; font-size: 13px; }
+    .error { color: #dc2626; padding: 24px; text-align: center; }
+    .rider-info { background: #f0f4ff; padding: 8px 12px; border-radius: 8px; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="panel" id="panel">
+    <div class="header">
+      <h1>Yegg Delivery</h1>
+      <div id="orderInfo">Loading...</div>
+    </div>
+    <div id="details"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const orderNumber = params.get('order');
+    const sig = params.get('sig');
+    const details = document.getElementById('details');
+    const orderInfo = document.getElementById('orderInfo');
+
+    const statusLabels = {
+      pending: 'Pending', picked_up: 'Picked Up', in_transit: 'In Transit',
+      out_for_delivery: 'Out for Delivery', delivered: 'Delivered',
+    };
+
+    // Fallback coordinates (Banjul/Serrekunda area) if order has no lat/lng yet
+    const DEFAULT_CENTER = [13.4549, -16.5790];
+
+    const map = L.map('map').setView(DEFAULT_CENTER, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    let pickupMarker = null;
+    let deliveryMarker = null;
+    let riderMarker = null;
+
+    function setMarker(lat, lng, label, color) {
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="background:${color};width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px ${color};"></div>`,
+        iconSize: [14, 14]
+      });
+      return L.marker([lat, lng], { icon }).bindPopup(label).addTo(map);
+    }
+
+    if (!orderNumber || !sig) {
+      orderInfo.innerHTML = '<div class="error">Missing order or signature in URL.</div>';
+    } else {
+      const socket = io();
+      socket.emit('join_order', orderNumber);
+
+      fetch('/track/' + encodeURIComponent(orderNumber) + '?sig=' + encodeURIComponent(sig))
+        .then(r => { if (!r.ok) throw new Error('Invalid tracking link or order not found'); return r.json(); })
+        .then(order => {
+          orderInfo.innerHTML = `
+            <div class="order-id">${order.orderNumber}</div>
+            <span class="status-badge status-${order.status}" id="statusBadge">${statusLabels[order.status] || order.status}</span>
+          `;
+
+          if (order.pickupLat && order.pickupLng) {
+            pickupMarker = setMarker(order.pickupLat, order.pickupLng, 'Pickup: ' + order.pickupAddress, '#16a34a');
+          }
+          if (order.deliveryLat && order.deliveryLng) {
+            deliveryMarker = setMarker(order.deliveryLat, order.deliveryLng, 'Delivery: ' + order.deliveryAddress, '#dc2626');
+          }
+          if (order.riderLat && order.riderLng) {
+            riderMarker = setMarker(order.riderLat, order.riderLng, 'Rider: ' + (order.riderName || 'Yegg'), '#2563eb');
+            map.setView([order.riderLat, order.riderLng], 14);
+          } else if (order.pickupLat && order.pickupLng) {
+            map.setView([order.pickupLat, order.pickupLng], 13);
+          }
+
+          const eventsHtml = order.events.map(e => `
+            <div class="event">
+              <div class="event-title">${statusLabels[e.status] || e.status}</div>
+              <div class="event-meta">${e.location || ''}${e.note ? ' — ' + e.note : ''} · ${new Date(e.time).toLocaleString()}</div>
+            </div>
+          `).join('');
+
+          details.innerHTML = `
+            <div class="timeline">${eventsHtml || '<div class="event-meta">No events yet.</div>'}</div>
+            <div class="addresses">
+              <div>Pickup: ${order.pickupAddress}</div>
+              <div>Delivery: ${order.deliveryAddress}</div>
+            </div>
+            <div class="rider-info">Rider: ${order.riderName || 'Assigning...'}</div>
+          `;
+        })
+        .catch(err => {
+          orderInfo.innerHTML = '<div class="error">' + err.message + '</div>';
+        });
+
+      // Live rider updates
+      socket.on('rider_location', (data) => {
+        if (data.order !== orderNumber) return;
+        if (!riderMarker) {
+          riderMarker = setMarker(data.lat, data.lng, 'Rider: ' + data.riderName, '#2563eb');
+        } else {
+          riderMarker.setLatLng([data.lat, data.lng]);
+        }
+        map.setView([data.lat, data.lng], 15);
+        document.querySelector('.rider-info').textContent = 'Rider: ' + data.riderName + ' (live)';
+      });
+
+      socket.on('order_status', (data) => {
+        if (data.order !== orderNumber) return;
+        const badge = document.getElementById('statusBadge');
+        if (badge) {
+          badge.className = 'status-badge status-' + data.status;
+          badge.textContent = statusLabels[data.status] || data.status;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,10 +1,9 @@
 require('dotenv').config();
 
 const required = [
-  'WHATSAPP_TOKEN',
-  'PHONE_NUMBER_ID',
-  'APP_SECRET',
-  'VERIFY_TOKEN',
+  'TWILIO_ACCOUNT_SID',
+  'TWILIO_AUTH_TOKEN',
+  'TWILIO_WHATSAPP_FROM',
   'DATABASE_URL',
   'TRACKING_SECRET',
 ];
@@ -16,11 +15,12 @@ required.forEach((key) => {
 });
 
 module.exports = {
-  whatsappToken: process.env.WHATSAPP_TOKEN,
-  phoneNumberId: process.env.PHONE_NUMBER_ID,
-  appSecret: process.env.APP_SECRET,
-  verifyToken: process.env.VERIFY_TOKEN,
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID,
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN,
+  twilioWhatsAppFrom: process.env.TWILIO_WHATSAPP_FROM,
+  verifyToken: process.env.VERIFY_TOKEN || 'test_verify',
   databaseUrl: process.env.DATABASE_URL,
   trackingSecret: process.env.TRACKING_SECRET,
+  baseUrl: process.env.BASE_URL || 'https://yegg-backend-production.up.railway.app',
   port: parseInt(process.env.PORT || '3000', 10),
 };

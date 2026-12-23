@@ -2,38 +2,38 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Yegg — Test Order Creator</title>
+  <title>Yegg — Test Order Creator (Live Map)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: system-ui, sans-serif; background: #f5f6f8; padding: 24px; }
     .card { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
     h1 { font-size: 18px; margin-bottom: 16px; }
-    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; margin-top: 12px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; margin-top: 10px; }
     input { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
     button { margin-top: 16px; width: 100%; padding: 12px; background: #1a1a2e; color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
-    button:hover { background: #16213e; }
     .result { margin-top: 16px; font-size: 13px; word-break: break-all; }
-    .result a { color: #2563eb; }
-    .error { color: #dc2626; }
+    .result a { color: #2563eb; display: block; margin-top: 8px; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Yegg — Test Order Creator</h1>
-    <p style="font-size:13px;color:#6b7280;margin-bottom:8px;">Local testing only. Creates an order directly in the database.</p>
-
     <label>Customer phone</label>
     <input id="phone" value="+2201234567" />
-
     <label>Pickup address</label>
     <input id="pickup" value="Bakau Market" />
-
+    <label>Pickup Lat</label>
+    <input id="pickupLat" value="13.4785" />
+    <label>Pickup Lng</label>
+    <input id="pickupLng" value="-16.6810" />
     <label>Delivery address</label>
     <input id="delivery" value="Serrekunda, Westfield" />
-
+    <label>Delivery Lat</label>
+    <input id="deliveryLat" value="13.4443" />
+    <label>Delivery Lng</label>
+    <input id="deliveryLng" value="-16.6780" />
     <label>Item description</label>
     <input id="desc" value="Small parcel" />
-
     <button onclick="create()">Create test order</button>
     <div class="result" id="result"></div>
   </div>
@@ -49,19 +49,25 @@
           body: JSON.stringify({
             customerPhone: document.getElementById('phone').value,
             pickupAddress: document.getElementById('pickup').value,
+            pickupLat: parseFloat(document.getElementById('pickupLat').value),
+            pickupLng: parseFloat(document.getElementById('pickupLng').value),
             deliveryAddress: document.getElementById('delivery').value,
+            deliveryLat: parseFloat(document.getElementById('deliveryLat').value),
+            deliveryLng: parseFloat(document.getElementById('deliveryLng').value),
             description: document.getElementById('desc').value,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed');
-        const url = '/track-ui.html?order=' + encodeURIComponent(data.orderNumber) + '&sig=' + encodeURIComponent(data.sig);
+        const trackUrl = '/track-map.html?order=' + encodeURIComponent(data.orderNumber) + '&sig=' + encodeURIComponent(data.sig);
+        const riderUrl = '/rider.html?order=' + encodeURIComponent(data.orderNumber) + '&sig=' + encodeURIComponent(data.sig);
         result.innerHTML = `
           <div>Order created: <code>${data.orderNumber}</code></div>
-          <div style="margin-top:8px;"><a href="${url}" target="_blank">Open tracking page →</a></div>
+          <a href="${trackUrl}" target="_blank">1. Open Customer Live Map →</a>
+          <a href="${riderUrl}" target="_blank">2. Open Rider GPS Broadcaster →</a>
         `;
       } catch (err) {
-        result.innerHTML = '<span class="error">' + err.message + '</span>';
+        result.innerHTML = '<span style="color:#dc2626">' + err.message + '</span>';
       }
     }
   </script>

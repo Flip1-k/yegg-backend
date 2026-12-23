@@ -1,28 +1,24 @@
 const express = require('express');
-const { verifyWhatsAppSignature } = require('../middleware/signature');
-const { verifyToken } = require('../config/env');
-const { handleIncomingMessage } = require('../services/whatsappService');
+const { verifyTwilioSignature } = require('../middleware/signature');
+const { handleTwilioMessage } = require('../services/whatsappService');
 
 const router = express.Router();
 
+// Optional GET for testing
 router.get('/', (req, res) => {
-  const mode = req.query['hub.mode'];
-  const token = req.query['hub.verify_token'];
-  const challenge = req.query['hub.challenge'];
-
-  if (mode === 'subscribe' && token === verifyToken) {
-    return res.status(200).send(challenge);
-  }
-  res.sendStatus(403);
+  res.status(200).json({ status: 'Yegg Twilio webhook alive' });
 });
 
-router.post('/', verifyWhatsAppSignature, async (req, res) => {
-  res.sendStatus(200);
+// Twilio sends form-encoded POST requests
+router.post('/', verifyTwilioSignature, async (req, res) => {
+  // Respond quickly with empty TwiML
+  res.type('text/xml').send('<Response></Response>');
+
   setImmediate(async () => {
     try {
-      await handleIncomingMessage(req.body);
+      await handleTwilioMessage(req.body);
     } catch (err) {
-      console.error('Webhook processing error:', err.message);
+      console.error('Twilio webhook error:', err.message);
     }
   });
 });

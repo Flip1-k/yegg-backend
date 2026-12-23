@@ -24,21 +24,45 @@ function verifyTrackingToken(orderNumber, sig) {
   return crypto.timingSafeEqual(a, b);
 }
 
-async function createOrder({ customerPhone, pickupAddress, deliveryAddress, description }) {
+async function createOrder({
+  customerPhone,
+  pickupAddress,
+  deliveryAddress,
+  description,
+  pickupLat = null,
+  pickupLng = null,
+  deliveryLat = null,
+  deliveryLng = null,
+}) {
   const orderNumber = generateOrderNumber();
   const result = await pool.query(
-    `INSERT INTO orders (order_number, customer_phone, pickup_address, delivery_address, description, status, created_at)
-     VALUES ($1, $2, $3, $4, $5, 'pending', NOW())
-     RETURNING id, order_number`,
-    [orderNumber, customerPhone, pickupAddress, deliveryAddress, description]
+    `INSERT INTO orders (
+      order_number, customer_phone, pickup_address, delivery_address, description, status,
+      pickup_lat, pickup_lng, delivery_lat, delivery_lng, created_at
+    )
+     VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, NOW())
+     RETURNING *`,
+    [
+      orderNumber,
+      customerPhone,
+      pickupAddress,
+      deliveryAddress,
+      description,
+      pickupLat,
+      pickupLng,
+      deliveryLat,
+      deliveryLng,
+    ]
   );
-  return result.rows[0];
+  const order = result.rows[0];
+
+  await addTrackingEvent(orderNumber, 'pending', pickupAddress, 'Order received');
+  return order;
 }
 
 async function getOrderByNumber(orderNumber) {
   const result = await pool.query(
-    `SELECT order_number, status, pickup_address, delivery_address, description, created_at, updated_at
-     FROM orders WHERE order_number = $1`,
+    `SELECT * FROM orders WHERE order_number = $1`,
     [orderNumber]
   );
   return result.rows[0] || null;
@@ -53,6 +77,37 @@ async function getTrackingEvents(orderNumber) {
   return result.rows;
 }
 
+async function addTrackingEvent(orderNumber, status, location, note) {
+  await pool.query(
+    `INSERT INTO tracking_events (order_number, status, location, note, created_at)
+     VALUES ($1, $2, $3, $4, NOW())`,
+    [orderNumber, status, location, note]
+  );
+  await pool.query(
+    `UPDATE orders SET status = $1, updated_at = NOW() WHERE order_number = $2`,
+    [status, orderNumber]
+  );
+}
+
+async function updateRiderLocation(orderNumber, lat, lng, riderName = null) {
+  await pool.query(
+    `UPDATE orders
+     SET rider_lat = $1, rider_lng = $2,
+         rider_name = COALESCE($3, rider_name),
+         updated_at = NOW()
+     WHERE order_number = $4`,
+    [lat, lng, riderName, orderNumber]
+  );
+}
+
+async function assignRider(orderNumber, riderName, riderPhone) {
+  await pool.query(
+    `UPDATE orders SET rider_name = $1, rider_phone = $2, updated_at = NOW()
+     WHERE order_number = $3`,
+    [riderName, riderPhone, orderNumber]
+  );
+}
+
 module.exports = {
   generateOrderNumber,
   signTrackingToken,
@@ -60,4 +115,7 @@ module.exports = {
   createOrder,
   getOrderByNumber,
   getTrackingEvents,
+  addTrackingEvent,
+  updateRiderLocation,
+  assignRider,
 };

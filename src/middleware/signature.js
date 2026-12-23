@@ -1,22 +1,31 @@
-const crypto = require('crypto');
-const { appSecret } = require('../config/env');
+const twilio = require('twilio');
+const { twilioAuthToken } = require('../config/env');
 
-function verifyWhatsAppSignature(req, res, next) {
-  const signature = req.get('X-Hub-Signature-256');
-  if (!signature) return res.sendStatus(403);
+function verifyTwilioSignature(req, res, next) {
+  // In local dev without real Twilio, allow test bypass if header is missing and NODE_ENV !== 'production'
+  const signature = req.get('X-Twilio-Signature');
+  if (!signature) {
+    if (process.env.NODE_ENV !== 'production') return next();
+    return res.sendStatus(403);
+  }
 
-  const expected =
-    'sha256=' +
-    crypto.createHmac('sha256', appSecret).update(req.rawBody).digest('hex');
+  // Construct full URL Twilio called
+  const protocol = req.protocol;
+  const host = req.get('host');
+  const fullUrl = `${protocol}://${host}${req.originalUrl}`;
 
-  const a = Buffer.from(signature);
-  const b = Buffer.from(expected);
+  const isValid = twilio.validateRequest(
+    twilioAuthToken,
+    signature,
+    fullUrl,
+    req.body
+  );
 
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+  if (!isValid) {
     return res.sendStatus(403);
   }
 
   next();
 }
 
-module.exports = { verifyWhatsAppSignature };
+module.exports = { verifyTwilioSignature };

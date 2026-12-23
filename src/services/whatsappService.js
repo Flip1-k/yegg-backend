@@ -1,76 +1,88 @@
+const twilio = require('twilio');
+const {
+  twilioAccountSid,
+  twilioAuthToken,
+  twilioWhatsAppFrom,
+  baseUrl,
+} = require('../config/env');
 const { createOrder, signTrackingToken } = require('./orderService');
-const { whatsappToken, phoneNumberId } = require('../config/env');
 
-const GRAPH_API = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
+const client = twilio(twilioAccountSid, twilioAuthToken);
 
-async function sendText(to, text) {
-  await fetch(GRAPH_API, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${whatsappToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      to,
-      type: 'text',
-      text: { body: text },
-    }),
+async function sendText(to, body) {
+  // Twilio requires "whatsapp:" prefix
+  const toFormatted = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`;
+  await client.messages.create({
+    from: twilioWhatsAppFrom,
+    to: toFormatted,
+    body,
   });
 }
 
-const pendingOrders = new Map();
+const pendingOrders = new Map(); // Use Redis in multi-instance prod
 
-async function handleIncomingMessage(payload) {
-  const entry = payload.entry?.[0];
-  const change = entry?.changes?.[0];
-  const message = change?.value?.messages?.[0];
-  if (!message || message.type !== 'text') return;
+async function handleTwilioMessage(reqBody) {
+  const from = reqBody.From; // e.g. "whatsapp:+2201234567"
+  const text = (reqBody.Body || '').trim();
 
-  const from = message.from;
-  const text = message.text.body.trim();
+  if (!from || !text) return null;
+
+  const cleanPhone = from.replace('whatsapp:', '');
+  let replyText = '';
 
   if (text.toLowerCase() === 'order' || text.toLowerCase() === 'deliver') {
-    pendingOrders.set(from, { step: 'pickup', data: {} });
-    await sendText(from, 'Please send the pickup address.');
-    return;
+    pendingOrders.set(cleanPhone, { step: 'pickup', data: {} });
+    replyText = 'Please send the pickup address.';
+    await sendText(cleanPhone, replyText);
+    return null;
   }
 
-  const pending = pendingOrders.get(from);
+  const pending = pendingOrders.get(cleanPhone);
   if (!pending) {
-    await sendText(from, 'Send "order" to start a new delivery order.');
-    return;
+    replyText = 'Send "order" to start a new delivery order.';
+    await sendText(cleanPhone, replyText);
+    return null;
   }
 
   if (pending.step === 'pickup') {
     pending.data.pickupAddress = text;
     pending.step = 'delivery';
-    await sendText(from, 'Please send the delivery address.');
+    replyText = 'Please send the delivery address.';
+    await sendText(cleanPhone, replyText);
   } else if (pending.step === 'delivery') {
     pending.data.deliveryAddress = text;
     pending.step = 'description';
-    await sendText(from, 'Please describe the item to be delivered.');
+    replyText = 'Please describe the item to be delivered.';
+    await sendText(cleanPhone, replyText);
   } else if (pending.step === 'description') {
     pending.data.description = text;
     pending.step = 'confirm';
-    await sendText(
-      from,
-      `Confirm order:\nPickup: ${pending.data.pickupAddress}\nDelivery: ${pending.data.deliveryAddress}\nItem: ${pending.data.description}\n\nReply "yes" to confirm, "no" to cancel.`
-    );
+    replyText = `Confirm order:\nPickup: ${pending.data.pickupAddress}\nDelivery: ${pending.data.deliveryAddress}\nItem: ${pending.data.description}\n\nReply "yes" to confirm, "no" to cancel.`;
+    await sendText(cleanPhone, replyText);
   } else if (pending.step === 'confirm') {
     if (text.toLowerCase() === 'yes') {
-      const order = await createOrder({ customerPhone: from, ...pending.data });
+      const order = await createOrder({
+        customerPhone: cleanPhone,
+        ...pending.data,
+      });
       const sig = signTrackingToken(order.order_number);
-      const trackUrl = `https://your-domain.up.railway.app/track/${order.order_number}?sig=${sig}`;
-      await sendText(from, `Order created: ${order.order_number}\nTrack here: ${trackUrl}`);
-      pendingOrders.delete(from);
+      const trackUrl = `${baseUrl}/track-map.html?order=${order.order_number}&sig=${sig}`;
+      const riderUrl = `${baseUrl}/rider.html?order=${order.order_number}&sig=${sig}`;
+
+      await sendText(
+        cleanPhone,
+        `Order created: ${order.order_number}\n\nLive tracking map: ${trackUrl}`
+      );
+      pendingOrders.delete(cleanPhone);
     } else if (text.toLowerCase() === 'no') {
-      pendingOrders.delete(from);
-      await sendText(from, 'Order cancelled.');
+      pendingOrders.delete(cleanPhone);
+      await sendText(cleanPhone, 'Order cancelled.');
     } else {
-      await sendText(from, 'Reply "yes" or "no".');
+      await sendText(cleanPhone, 'Reply "yes" or "no".');
     }
   }
+
+  return null;
 }
 
-module.exports = { handleIncomingMessage, sendText };
+module.exports = { handleTwilioMessage, sendText };
