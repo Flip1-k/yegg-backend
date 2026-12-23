@@ -6,6 +6,7 @@ const required = [
   'TWILIO_WHATSAPP_FROM',
   'DATABASE_URL',
   'TRACKING_SECRET',
+  'JWT_SECRET',
 ];
 
 required.forEach((key) => {
@@ -21,6 +22,7 @@ module.exports = {
   verifyToken: process.env.VERIFY_TOKEN || 'test_verify',
   databaseUrl: process.env.DATABASE_URL,
   trackingSecret: process.env.TRACKING_SECRET,
+  jwtSecret: process.env.JWT_SECRET,
   baseUrl: process.env.BASE_URL || 'https://yegg-backend-production.up.railway.app',
   port: parseInt(process.env.PORT || '3000', 10),
 };

@@ -6,14 +6,14 @@ const webhookRoutes = require('./routes/webhook');
 const trackRoutes = require('./routes/track');
 const adminTestRoutes = require('./routes/adminTest');
 const riderRoutes = require('./routes/rider');
+const vendorRoutes = require('./routes/vendor');
 
 const app = express();
 
 app.use(helmet({
-  contentSecurityPolicy: false, // Allow Leaflet CDN + inline scripts in UI
+  contentSecurityPolicy: false,
 }));
 
-// Twilio sends form-encoded data
 app.use(express.urlencoded({ extended: false }));
 app.use(
   express.json({
@@ -41,6 +41,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/admin-test', adminTestRoutes);
+app.use('/vendor', vendorRoutes);
 app.use('/webhook', webhookRoutes);
 app.use('/track', trackRoutes);
 app.use('/rider', riderRoutes);
