@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg Rider — Live Location</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 20px; background: #f5f6f8; }
+    .card { max-width: 480px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    button { width: 100%; padding: 12px; margin-top: 10px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; background: #1a1a2e; color: #fff; font-size: 14px; }
+    button.status { background: #2563eb; }
+    .log { font-size: 12px; color: #4b5563; margin-top: 14px; background: #f9fafb; padding: 10px; border-radius: 8px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Yegg Rider Tracker</h1>
+    <p style="font-size:13px;color:#6b7280;">Keep this page open while delivering to broadcast your live location to the customer.</p>
+
+    <div class="log" id="log">Waiting for GPS...</div>
+
+    <button class="status" onclick="updateStatus('picked_up', 'Picked up item')">Mark Picked Up</button>
+    <button class="status" onclick="updateStatus('in_transit', 'On the way')">Mark In Transit</button>
+    <button class="status" onclick="updateStatus('out_for_delivery', 'Out for delivery')">Mark Out for Delivery</button>
+    <button class="status" onclick="updateStatus('delivered', 'Delivered')">Mark Delivered</button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const order = params.get('order');
+    const sig = params.get('sig');
+    const log = document.getElementById('log');
+
+    if (!order || !sig) {
+      log.textContent = 'Missing order or sig in URL.';
+    } else {
+      const riderName = prompt('Enter rider name:', 'Modou') || 'Yegg Rider';
+
+      function sendLocation(lat, lng) {
+        fetch('/rider/location', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order, sig, lat, lng, riderName }),
+        }).then(r => r.json()).then(d => {
+          log.textContent = `Broadcasting live at ${lat.toFixed(5)}, ${lng.toFixed(5)} (${new Date().toLocaleTimeString()})`;
+        }).catch(() => {
+          log.textContent = 'Error sending location';
+        });
+      }
+
+      if (navigator.geolocation) {
+        navigator.geolocation.watchPosition(
+          pos => sendLocation(pos.coords.latitude, pos.coords.longitude),
+          err => { log.textContent = 'GPS error: ' + err.message; },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+        );
+      } else {
+        log.textContent = 'Geolocation not supported';
+      }
+    }
+
+    async function updateStatus(status, note) {
+      const res = await fetch('/rider/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order, sig, status, location: 'Live GPS', note }),
+      });
+      const data = await res.json();
+      log.textContent = 'Status updated: ' + (data.status || status);
+    }
+  </script>
+</body>
+</html>

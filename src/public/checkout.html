@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg — Checkout</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f6f8; padding: 20px; color: #111827; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .top a { text-decoration: none; color: #1a1a2e; font-weight: 600; font-size: 14px; }
+    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+    .item:last-child { border-bottom: none; }
+    .total { font-weight: 700; font-size: 16px; margin-top: 12px; text-align: right; }
+    label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    .btn { padding: 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: 700; background: #1a1a2e; color: #fff; font-size: 15px; width: 100%; margin-top: 14px; }
+    .msg { margin-top: 10px; font-size: 14px; }
+    .error { color: #dc2626; }
+    .ok { color: #16a34a; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a href="/store.html">← All Shops</a>
+      <a href="/vendor.html">Vendor Portal</a>
+    </div>
+
+    <div class="card">
+      <h1 style="font-size:18px;margin-bottom:10px;">Your Cart</h1>
+      <div id="cartItems">Loading...</div>
+      <div id="total" class="total"></div>
+    </div>
+
+    <div class="card" id="checkoutForm">
+      <h1 style="font-size:18px;margin-bottom:10px;">Delivery Details</h1>
+      <label>Your Phone Number</label>
+      <input id="phone" placeholder="+220..." />
+      <label>Delivery Address</label>
+      <input id="address" placeholder="e.g. Serrekunda, Westfield" />
+      <label>Delivery Latitude (optional)</label>
+      <input id="lat" placeholder="13.4443" />
+      <label>Delivery Longitude (optional)</label>
+      <input id="lng" placeholder="-16.6780" />
+      <label>Notes (optional)</label>
+      <textarea id="notes" rows="2"></textarea>
+      <button class="btn" onclick="placeOrder()">Place Order & Get Live Tracking Link</button>
+      <div id="msg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    function getCart() {
+      return JSON.parse(localStorage.getItem('yegg_cart') || '[]');
+    }
+    function saveCart(cart) {
+      localStorage.setItem('yegg_cart', JSON.stringify(cart));
+    }
+
+    function renderCart() {
+      const cart = getCart();
+      const el = document.getElementById('cartItems');
+      const totalEl = document.getElementById('total');
+      if (!cart.length) {
+        el.innerHTML = '<p style="font-size:14px;color:#6b7280;">Your cart is empty. <a href="/store.html">Browse shops</a></p>';
+        totalEl.textContent = '';
+        return;
+      }
+      let total = 0;
+      el.innerHTML = cart.map((i, idx) => {
+        total += i.price * i.quantity;
+        return `
+          <div class="item">
+            <div><strong>${i.name}</strong> <span style="color:#6b7280;">x${i.quantity}</span></div>
+            <div>${(i.price * i.quantity).toFixed(2)} GMD
+              <button style="margin-left:8px;background:#fee2e2;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;color:#b91c1c;" onclick="removeItem(${idx})">Remove</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      totalEl.textContent = 'Total: ' + total.toFixed(2) + ' GMD';
+    }
+
+    function removeItem(idx) {
+      const cart = getCart();
+      cart.splice(idx, 1);
+      saveCart(cart);
+      renderCart();
+    }
+
+    async function placeOrder() {
+      const msg = document.getElementById('msg');
+      msg.className = 'msg';
+      const cart = getCart();
+      if (!cart.length) { msg.className = 'msg error'; msg.textContent = 'Cart is empty.'; return; }
+      const phone = document.getElementById('phone').value.trim();
+      const address = document.getElementById('address').value.trim();
+      if (!phone || !address) { msg.className = 'msg error'; msg.textContent = 'Phone and delivery address are required.'; return; }
+
+      msg.textContent = 'Placing order...';
+      try {
+        const latVal = document.getElementById('lat').value;
+        const lngVal = document.getElementById('lng').value;
+        const res = await fetch('/orders/web-checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorSlug: cart[0].vendorSlug,
+            customerPhone: phone,
+            deliveryAddress: address,
+            deliveryLat: latVal ? parseFloat(latVal) : null,
+            deliveryLng: lngVal ? parseFloat(lngVal) : null,
+            notes: document.getElementById('notes').value.trim(),
+            items: cart.map(i => ({ productId: i.productId, quantity: i.quantity })),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Order failed');
+
+        localStorage.removeItem('yegg_cart');
+        msg.className = 'msg ok';
+        msg.innerHTML = `
+          <div><strong>Order Placed!</strong> Order #: ${data.orderNumber}</div>
+          <div style="margin-top:8px;">
+            <a href="${data.trackUrl}" target="_blank" style="color:#2563eb;font-weight:700;">Open Live Map Tracking →</a>
+          </div>
+        `;
+        document.getElementById('cartItems').innerHTML = '<p style="font-size:14px;color:#6b7280;">Cart cleared.</p>';
+        document.getElementById('total').textContent = '';
+      } catch (err) {
+        msg.className = 'msg error';
+        msg.textContent = err.message;
+      }
+    }
+
+    renderCart();
+  </script>
+</body>
+</html>

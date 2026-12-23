@@ -7,6 +7,7 @@ const trackRoutes = require('./routes/track');
 const adminTestRoutes = require('./routes/adminTest');
 const riderRoutes = require('./routes/rider');
 const vendorRoutes = require('./routes/vendor');
+const buyerOrderRoutes = require('./routes/buyerOrders');
 
 const app = express();
 
@@ -37,11 +38,12 @@ app.set('trust proxy', 1);
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/', (req, res) => {
-  res.redirect('/track-ui.html');
+  res.redirect('/store.html');
 });
 
 app.use('/admin-test', adminTestRoutes);
 app.use('/vendor', vendorRoutes);
+app.use('/orders', buyerOrderRoutes);
 app.use('/webhook', webhookRoutes);
 app.use('/track', trackRoutes);
 app.use('/rider', riderRoutes);

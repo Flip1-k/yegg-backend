@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yegg — Shops & Vendors</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f6f8; padding: 20px; color: #111827; }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .top h1 { font-size: 22px; }
+    .cart-btn { padding: 8px 14px; border-radius: 8px; background: #1a1a2e; color: #fff; font-weight: 600; text-decoration: none; font-size: 14px; }
+    .vendor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .vendor-card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); text-decoration: none; color: inherit; border: 1px solid #e5e7eb; transition: transform 0.1s; }
+    .vendor-card:hover { transform: translateY(-2px); border-color: #1a1a2e; }
+    .vendor-card h2 { font-size: 17px; margin-bottom: 6px; }
+    .vendor-card p { font-size: 13px; color: #6b7280; margin-top: 4px; }
+    .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 12px; background: #e0f2fe; color: #0369a1; font-weight: 600; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1>Yegg — Local Shops</h1>
+      <a href="/checkout.html" class="cart-btn">Cart (<span id="cartCount">0</span>)</a>
+    </div>
+    <div id="vendors" class="vendor-grid">Loading shops...</div>
+  </div>
+
+  <script>
+    function updateCartCount() {
+      const cart = JSON.parse(localStorage.getItem('yegg_cart') || '[]');
+      document.getElementById('cartCount').textContent = cart.reduce((s, i) => s + i.quantity, 0);
+    }
+    updateCartCount();
+
+    async function loadVendors() {
+      const el = document.getElementById('vendors');
+      const res = await fetch('/vendor/public/list');
+      const data = await res.json();
+      const vendors = data.vendors || [];
+      if (!vendors.length) {
+        el.innerHTML = '<p style="font-size:14px;color:#6b7280;">No active shops yet.</p>';
+        return;
+      }
+      el.innerHTML = vendors.map(v => `
+        <a class="vendor-card" href="/shop.html?vendor=${encodeURIComponent(v.slug)}">
+          <span class="badge">Open</span>
+          <h2>${v.name}</h2>
+          <p>${v.address || 'No address'}</p>
+          <p>WhatsApp: ${v.whatsapp || v.phone || '-'}</p>
+        </a>
+      `).join('');
+    }
+    loadVendors();
+  </script>
+</body>
+</html>
