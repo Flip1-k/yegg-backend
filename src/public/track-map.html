@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yegg Delivery — Live Tracking</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f4f6fb; color: #0f172a; }
@@ -43,6 +44,8 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.0.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
@@ -60,11 +63,9 @@
 
     const map = L.map('map').setView(DEFAULT_CENTER, 13);
 
-    // CARTO Voyager tiles (production-friendly, no 403 block)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20
+    // OpenFreeMap — no API key, no limits, commercial use allowed
+    L.maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/liberty'
     }).addTo(map);
 
     let pickupMarker = null;
@@ -146,7 +147,6 @@
           orderInfo.innerHTML = '<div class="error">' + err.message + '</div>';
         });
 
-      // Live rider updates via Socket.IO
       socket.on('rider_location', (data) => {
         if (data.order !== orderNumber) return;
         const latlng = [data.lat, data.lng];
