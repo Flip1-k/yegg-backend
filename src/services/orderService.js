@@ -33,14 +33,19 @@ async function createOrder({
   pickupLng = null,
   deliveryLat = null,
   deliveryLng = null,
+  vendorId = null,
+  orderSource = 'whatsapp',
+  totalAmount = 0,
 }) {
   const orderNumber = generateOrderNumber();
+
   const result = await pool.query(
     `INSERT INTO orders (
       order_number, customer_phone, pickup_address, delivery_address, description, status,
-      pickup_lat, pickup_lng, delivery_lat, delivery_lng, created_at
+      pickup_lat, pickup_lng, delivery_lat, delivery_lng,
+      vendor_id, order_source, total_amount, created_at
     )
-     VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, NOW())
+     VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, NOW())
      RETURNING *`,
     [
       orderNumber,
@@ -52,10 +57,13 @@ async function createOrder({
       pickupLng,
       deliveryLat,
       deliveryLng,
+      vendorId,
+      orderSource,
+      totalAmount,
     ]
   );
-  const order = result.rows[0];
 
+  const order = result.rows[0];
   await addTrackingEvent(orderNumber, 'pending', pickupAddress, 'Order received');
   return order;
 }
@@ -100,11 +108,15 @@ async function updateRiderLocation(orderNumber, lat, lng, riderName = null) {
   );
 }
 
-async function assignRider(orderNumber, riderName, riderPhone) {
+async function assignRider(orderNumber, riderName, riderPhone, riderId = null) {
   await pool.query(
-    `UPDATE orders SET rider_name = $1, rider_phone = $2, updated_at = NOW()
-     WHERE order_number = $3`,
-    [riderName, riderPhone, orderNumber]
+    `UPDATE orders
+     SET rider_name = $1,
+         rider_phone = $2,
+         rider_id = COALESCE($3, rider_id),
+         updated_at = NOW()
+     WHERE order_number = $4`,
+    [riderName, riderPhone, riderId, orderNumber]
   );
 }
 
