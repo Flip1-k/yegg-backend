@@ -16,6 +16,12 @@ function initSocket(server) {
     socket.on('join_admin', () => {
       socket.join('admin_room');
     });
+
+    socket.on('join_rider', (riderId) => {
+      if (riderId) {
+        socket.join(`rider:${riderId}`);
+      }
+    });
   });
 
   return io;

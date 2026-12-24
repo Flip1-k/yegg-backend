@@ -31,6 +31,11 @@
     .rider-info { background: #eff6ff; color: #1e40af; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; margin-top: 12px; display: flex; justify-content: space-between; align-items: center; }
     .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; display: inline-block; margin-right: 6px; animation: pulse 1.5s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .leaflet-marker-icon { transition: transform 0.8s linear; }
+    .nav-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .nav-link { padding: 8px 12px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 12px; color: #fff; }
+    .nav-link.blue { background: #0ea5e9; }
+    .nav-link.green { background: #16a34a; }
   </style>
 </head>
 <body>
@@ -60,10 +65,8 @@
     };
 
     const DEFAULT_CENTER = [13.4549, -16.5790];
-
     const map = L.map('map').setView(DEFAULT_CENTER, 13);
 
-    // OpenFreeMap — no API key, no limits, commercial use allowed
     L.maplibreGL({
       style: 'https://tiles.openfreemap.org/styles/liberty'
     }).addTo(map);
@@ -72,6 +75,7 @@
     let deliveryMarker = null;
     let riderMarker = null;
     let routeLine = null;
+    let currentStatus = 'pending';
 
     function setMarker(lat, lng, label, color) {
       const icon = L.divIcon({
@@ -94,6 +98,23 @@
       return el;
     }
 
+    function appendTimelineEvent(status, location, note, time) {
+      const timeline = document.querySelector('.timeline');
+      if (!timeline) return;
+      const div = document.createElement('div');
+      div.className = 'event';
+      div.innerHTML = `
+        <div class="event-title">${statusLabels[status] || status}</div>
+        <div class="event-meta">${location || ''}${note ? ' — ' + note : ''} · ${new Date(time || Date.now()).toLocaleString()}</div>
+      `;
+      timeline.appendChild(div);
+    }
+
+    function gmapUrl(lat, lng, address) {
+      if (lat && lng) return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
+      return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || '')}&travelmode=driving`;
+    }
+
     if (!orderNumber || !sig) {
       orderInfo.innerHTML = '<div class="error">Missing order or signature in URL.</div>';
     } else {
@@ -103,6 +124,7 @@
       fetch('/track/' + encodeURIComponent(orderNumber) + '?sig=' + encodeURIComponent(sig))
         .then(r => { if (!r.ok) throw new Error('Invalid tracking link or order not found'); return r.json(); })
         .then(order => {
+          currentStatus = order.status;
           orderInfo.innerHTML = `
             <div class="order-id">${order.orderNumber}</div>
             <span class="status-badge status-${order.status}" id="statusBadge">${statusLabels[order.status] || order.status}</span>
@@ -139,6 +161,10 @@
             <div class="addresses">
               <div><strong>Pickup:</strong> ${order.pickupAddress}</div>
               <div><strong>Delivery:</strong> ${order.deliveryAddress}</div>
+              <div class="nav-links">
+                <a class="nav-link blue" target="_blank" href="${gmapUrl(order.deliveryLat, order.deliveryLng, order.deliveryAddress)}">🗺️ Navigate to Delivery</a>
+                <a class="nav-link green" target="_blank" href="${gmapUrl(order.pickupLat, order.pickupLng, order.pickupAddress)}">🗺️ Navigate to Pickup</a>
+              </div>
             </div>
             <div class="rider-info">Rider: ${order.riderName || 'Assigning...'}</div>
           `;
@@ -162,10 +188,14 @@
 
       socket.on('order_status', (data) => {
         if (data.order !== orderNumber) return;
-        const badge = document.getElementById('statusBadge');
-        if (badge) {
-          badge.className = 'status-badge status-' + data.status;
-          badge.textContent = statusLabels[data.status] || data.status;
+        if (data.status !== currentStatus) {
+          currentStatus = data.status;
+          const badge = document.getElementById('statusBadge');
+          if (badge) {
+            badge.className = 'status-badge status-' + data.status;
+            badge.textContent = statusLabels[data.status] || data.status;
+          }
+          appendTimelineEvent(data.status, '', 'Status updated', Date.now());
         }
       });
     }

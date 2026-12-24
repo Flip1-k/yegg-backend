@@ -66,8 +66,17 @@
   <script>
     const socket = io();
     socket.emit('join_admin');
+
     socket.on('dispatch_update', () => loadOrders());
     socket.on('rider_location_update', () => loadOrders());
+    socket.on('rider_availability', () => loadRiders());
+
+    socket.on('assignment_decision', (data) => {
+      const verb = data.decision === 'accepted' ? 'ACCEPTED' : 'REJECTED';
+      alert(`Rider ${data.riderName} ${verb} order ${data.orderNumber}`);
+      loadOrders();
+      loadRiders();
+    });
 
     let adminKey = localStorage.getItem('yegg_admin_key') || 'yegg_admin_2026';
     document.getElementById('adminKey').value = adminKey;
@@ -78,6 +87,7 @@
       adminKey = document.getElementById('adminKey').value.trim();
       localStorage.setItem('yegg_admin_key', adminKey);
       loadRiders();
+      loadOrders();
     }
 
     async function createRider() {
@@ -111,7 +121,9 @@
       el.innerHTML = allRiders.map(r => `
         <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;">
           <div><strong>${r.name}</strong> (${r.phone}) · ID: ${r.id}</div>
-          <span style="font-size:12px;color:#16a34a;">Active</span>
+          <span style="font-size:12px;font-weight:700;color:${r.is_available ? '#16a34a' : '#dc2626'};">
+            ${r.is_available ? 'Available' : 'Busy'}
+          </span>
         </div>
       `).join('') || 'No riders yet.';
     }
@@ -132,7 +144,8 @@
         <div class="order-item">
           <div class="order-top">
             <div>
-              <strong>${o.order_number}</strong><br/>
+              <strong>${o.order_number}</strong>
+              ${o.assignment_status === 'rejected' ? '<span style="font-size:11px;color:#dc2626;font-weight:800;margin-left:6px;">RIDER REJECTED</span>' : ''}<br/>
               <small>${o.pickup_address} → ${o.delivery_address}</small><br/>
               <small>Buyer: ${o.customer_phone || '-'} ${o.rider_name ? '· Rider: <strong>' + o.rider_name + '</strong>' : ''}</small>
             </div>
@@ -142,7 +155,7 @@
           <div class="assign-row">
             <select id="sel-${o.order_number}">
               <option value="">Select rider to assign</option>
-              ${allRiders.map(r => `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${r.name} (${r.phone})</option>`).join('')}
+              ${allRiders.map(r => `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${r.name} (${r.phone})${r.is_available ? '' : ' — Busy'}</option>`).join('')}
             </select>
             <button class="btn secondary" onclick="assignOrder('${o.order_number}')">Assign</button>
           </div>
@@ -168,11 +181,10 @@
       });
       const data = await res.json();
       if (!res.ok) alert(data.error || 'Failed');
-      else { alert('Assigned!'); loadOrders(); }
+      else { alert('Assigned! Waiting for rider to accept.'); loadOrders(); }
     }
 
     async function getSignedTrackUrl(orderNumber) {
-      // Use /track/list-orders + admin sign endpoint we add below, or ask backend to sign
       const res = await fetch('/track/sign/' + encodeURIComponent(orderNumber), {
         headers: { 'X-Admin-Key': adminKey },
       });
@@ -194,9 +206,7 @@
     async function sendWhatsAppTrack(orderNumber, buyerPhone) {
       try {
         const url = await getSignedTrackUrl(orderNumber);
-        const text = encodeURIComponent(
-          `Track your Yegg Delivery (${orderNumber}) live here: ${url}`
-        );
+        const text = encodeURIComponent(`Track your Yegg Delivery (${orderNumber}) live here: ${url}`);
         if (buyerPhone && buyerPhone.length >= 7) {
           window.open(`https://wa.me/${buyerPhone}?text=${text}`, '_blank');
         } else {
