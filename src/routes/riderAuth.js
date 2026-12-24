@@ -3,9 +3,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const pool = require('../db/pool');
-const { jwtSecret } = require('../config/env');
+const { jwtSecret, baseUrl } = require('../config/env');
 const { requireRiderAuth } = require('../middleware/riderAuth');
-const { addTrackingEvent, getOrderByNumber } = require('../services/orderService');
+const { addTrackingEvent, signTrackingToken } = require('../services/orderService');
 const { getIO } = require('../socket');
 
 const router = express.Router();
@@ -80,6 +80,7 @@ router.post('/admin/assign', requireAdminKey, async (req, res) => {
     const io = getIO();
     if (io) {
       io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: order.status || 'pending' });
+      io.to('admin_room').emit('dispatch_update', { orderNumber, status: order.status || 'pending', riderName: rider.name });
     }
 
     res.json({ ok: true, rider, orderNumber });
@@ -134,7 +135,7 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
   }
 });
 
-// ---- RIDER: Update status (picked_up, in_transit, out_for_delivery, delivered) ----
+// ---- RIDER: Update status ----
 const statusSchema = z.object({
   status: z.enum(['picked_up', 'in_transit', 'out_for_delivery', 'delivered']),
   note: z.string().max(300).optional().or(z.literal('')),
@@ -159,6 +160,7 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
     const io = getIO();
     if (io) {
       io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status });
+      io.to('admin_room').emit('dispatch_update', { orderNumber, status, riderName: req.rider.name });
     }
 
     res.json({ ok: true, status });
@@ -168,7 +170,7 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
   }
 });
 
-// ---- RIDER: Broadcast live location (JWT authenticated) ----
+// ---- RIDER: Broadcast live location ----
 router.post('/orders/:orderNumber/location', requireRiderAuth, async (req, res) => {
   try {
     const { orderNumber } = req.params;
@@ -197,6 +199,7 @@ router.post('/orders/:orderNumber/location', requireRiderAuth, async (req, res) 
         riderName: req.rider.name,
         timestamp: Date.now(),
       });
+      io.to('admin_room').emit('rider_location_update', { orderNumber, lat, lng, riderName: req.rider.name });
     }
 
     res.json({ ok: true });

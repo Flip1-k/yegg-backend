@@ -226,9 +226,27 @@ router.delete('/products/:id', requireVendorAuth, async (req, res) => {
   }
 });
 
+// ---- Vendor Orders (Live Pickup Status) ----
+router.get('/orders', requireVendorAuth, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT order_number, status, customer_phone, delivery_address, rider_name,
+              rider_lat, rider_lng, total_amount, created_at
+       FROM orders
+       WHERE vendor_id = $1
+       ORDER BY created_at DESC
+       LIMIT 25`,
+      [req.vendor.id]
+    );
+    res.json({ orders: result.rows });
+  } catch (err) {
+    console.error('Vendor orders error:', err.message);
+    res.status(500).json({ error: 'Could not load orders' });
+  }
+});
+
 // ---- Public Storefront Endpoints ----
 
-// GET /vendor/public/list  (all active vendors)
 router.get('/public/list', async (req, res) => {
   try {
     const result = await pool.query(
@@ -242,7 +260,6 @@ router.get('/public/list', async (req, res) => {
   }
 });
 
-// GET /vendor/public/:slug  (single vendor + its available products)
 router.get('/public/:slug', async (req, res) => {
   try {
     const { slug } = req.params;

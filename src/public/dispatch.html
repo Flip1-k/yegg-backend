@@ -7,16 +7,25 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 20px; color: #0f172a; }
-    .wrap { max-width: 900px; margin: 0 auto; }
+    .wrap { max-width: 960px; margin: 0 auto; }
     .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
     h1 { font-size: 20px; margin-bottom: 12px; }
     h2 { font-size: 16px; margin-bottom: 10px; }
     label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 4px; }
     input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .btn { padding: 10px 16px; border-radius: 8px; border: none; background: #0f172a; color: #fff; font-weight: 700; cursor: pointer; margin-top: 10px; }
+    .btn { padding: 9px 14px; border-radius: 8px; border: none; background: #0f172a; color: #fff; font-weight: 700; cursor: pointer; font-size: 13px; }
     .btn.secondary { background: #e2e8f0; color: #0f172a; }
-    .order-item { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .btn.wa { background: #16a34a; color: #fff; }
+    .order-item { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .order-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .status { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-picked_up { background: #dbeafe; color: #1e40af; }
+    .status-in_transit { background: #cffafe; color: #155e75; }
+    .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
+    .status-delivered { background: #dcfce7; color: #166534; }
+    .assign-row { display: flex; gap: 8px; align-items: center; }
     .msg { margin-top: 10px; font-size: 13px; color: #16a34a; }
     .error { color: #dc2626; }
   </style>
@@ -28,7 +37,6 @@
     <div class="card">
       <h2>Admin Key</h2>
       <input id="adminKey" value="yegg_admin_2026" onchange="saveKey()" />
-      <p style="font-size:12px;color:#64748b;margin-top:4px;">Default key is <code>yegg_admin_2026</code> unless changed in Railway <code>ADMIN_KEY</code>.</p>
     </div>
 
     <div class="card">
@@ -49,14 +57,22 @@
     </div>
 
     <div class="card">
-      <h2>Recent Orders &amp; Assign</h2>
+      <h2>Orders — Live Status, Rider Assignment &amp; WhatsApp Link</h2>
       <div id="orderList">Loading...</div>
     </div>
   </div>
 
+  <script src="/socket.io/socket.io.js"></script>
   <script>
+    const socket = io();
+    socket.emit('join_admin');
+    socket.on('dispatch_update', () => loadOrders());
+    socket.on('rider_location_update', () => loadOrders());
+
     let adminKey = localStorage.getItem('yegg_admin_key') || 'yegg_admin_2026';
     document.getElementById('adminKey').value = adminKey;
+    let allRiders = [];
+    let allOrders = [];
 
     function saveKey() {
       adminKey = document.getElementById('adminKey').value.trim();
@@ -91,8 +107,9 @@
       const res = await fetch('/rider-auth/admin/list', { headers: { 'X-Admin-Key': adminKey } });
       if (!res.ok) { el.textContent = 'Invalid admin key'; return; }
       const data = await res.json();
-      el.innerHTML = (data.riders || []).map(r => `
-        <div class="order-item">
+      allRiders = data.riders || [];
+      el.innerHTML = allRiders.map(r => `
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;">
           <div><strong>${r.name}</strong> (${r.phone}) · ID: ${r.id}</div>
           <span style="font-size:12px;color:#16a34a;">Active</span>
         </div>
@@ -101,27 +118,43 @@
 
     async function loadOrders() {
       const el = document.getElementById('orderList');
-      const res = await fetch('/track/list-orders'); // public debug endpoint we'll add
+      const res = await fetch('/track/list-orders');
       if (!res.ok) { el.textContent = 'Could not load orders'; return; }
       const data = await res.json();
-      const ridersRes = await fetch('/rider-auth/admin/list', { headers: { 'X-Admin-Key': adminKey } });
-      const riders = ridersRes.ok ? (await ridersRes.json()).riders || [] : [];
+      allOrders = data.orders || [];
 
-      el.innerHTML = (data.orders || []).slice(0, 15).map(o => `
+      if (!allOrders.length) {
+        el.innerHTML = '<p style="font-size:13px;color:#64748b;">No orders yet.</p>';
+        return;
+      }
+
+      el.innerHTML = allOrders.map(o => `
         <div class="order-item">
-          <div>
-            <strong>${o.order_number}</strong><br/>
-            <small>${o.pickup_address} → ${o.delivery_address}</small>
+          <div class="order-top">
+            <div>
+              <strong>${o.order_number}</strong><br/>
+              <small>${o.pickup_address} → ${o.delivery_address}</small><br/>
+              <small>Buyer: ${o.customer_phone || '-'} ${o.rider_name ? '· Rider: <strong>' + o.rider_name + '</strong>' : ''}</small>
+            </div>
+            <span class="status status-${o.status}">${(o.status || 'pending').replace(/_/g,' ')}</span>
           </div>
-          <div>
-            <select id="sel-${o.order_number}" style="width:180px;">
-              <option value="">Select rider</option>
-              ${riders.map(r => `<option value="${r.id}">${r.name} (${r.phone})</option>`).join('')}
+
+          <div class="assign-row">
+            <select id="sel-${o.order_number}">
+              <option value="">Select rider to assign</option>
+              ${allRiders.map(r => `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${r.name} (${r.phone})</option>`).join('')}
             </select>
             <button class="btn secondary" onclick="assignOrder('${o.order_number}')">Assign</button>
           </div>
+
+          <div class="assign-row">
+            <button class="btn wa" onclick="sendWhatsAppTrack('${o.order_number}', '${(o.customer_phone || '').replace(/[^0-9]/g,'')}')">
+              📲 Send Live Tracking Link via WhatsApp
+            </button>
+            <button class="btn secondary" onclick="copyTrackingLink('${o.order_number}')">📋 Copy Tracking Link</button>
+          </div>
         </div>
-      `).join('') || 'No orders.';
+      `).join('');
     }
 
     async function assignOrder(orderNumber) {
@@ -135,11 +168,48 @@
       });
       const data = await res.json();
       if (!res.ok) alert(data.error || 'Failed');
-      else alert('Assigned to rider!');
+      else { alert('Assigned!'); loadOrders(); }
+    }
+
+    async function getSignedTrackUrl(orderNumber) {
+      // Use /track/list-orders + admin sign endpoint we add below, or ask backend to sign
+      const res = await fetch('/track/sign/' + encodeURIComponent(orderNumber), {
+        headers: { 'X-Admin-Key': adminKey },
+      });
+      if (!res.ok) throw new Error('Could not generate tracking link');
+      const data = await res.json();
+      return data.trackUrl;
+    }
+
+    async function copyTrackingLink(orderNumber) {
+      try {
+        const url = await getSignedTrackUrl(orderNumber);
+        await navigator.clipboard.writeText(url);
+        alert('Tracking link copied:\n' + url);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function sendWhatsAppTrack(orderNumber, buyerPhone) {
+      try {
+        const url = await getSignedTrackUrl(orderNumber);
+        const text = encodeURIComponent(
+          `Track your Yegg Delivery (${orderNumber}) live here: ${url}`
+        );
+        if (buyerPhone && buyerPhone.length >= 7) {
+          window.open(`https://wa.me/${buyerPhone}?text=${text}`, '_blank');
+        } else {
+          window.open(`https://wa.me/?text=${text}`, '_blank');
+        }
+      } catch (err) {
+        alert(err.message);
+      }
     }
 
     loadRiders();
     loadOrders();
+    setInterval(loadOrders, 15000);
   </script>
 </body>
 </html>

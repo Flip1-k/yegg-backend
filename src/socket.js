@@ -3,7 +3,7 @@ let io = null;
 function initSocket(server) {
   const { Server } = require('socket.io');
   io = new Server(server, {
-    cors: { origin: '*' }, // Tighten in production if needed
+    cors: { origin: '*' },
   });
 
   io.on('connection', (socket) => {
@@ -11,6 +11,10 @@ function initSocket(server) {
       if (typeof orderNumber === 'string' && orderNumber.startsWith('YEG-')) {
         socket.join(`order:${orderNumber}`);
       }
+    });
+
+    socket.on('join_admin', () => {
+      socket.join('admin_room');
     });
   });
 
