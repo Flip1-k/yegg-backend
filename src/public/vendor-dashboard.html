@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yegg — Vendor Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 20px; color: #0f172a; }
@@ -12,6 +13,7 @@
     .top h1 { font-size: 20px; }
     .btn { padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; background: #0f172a; color: #fff; }
     .btn.secondary { background: #e2e8f0; color: #0f172a; }
+    .btn.green { background: #16a34a; color: #fff; }
     .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
     .card h2 { font-size: 16px; margin-bottom: 10px; }
     label { display: block; font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
@@ -31,6 +33,18 @@
     .preview-box { margin-top: 8px; display: flex; align-items: center; gap: 10px; }
     .preview-img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: none; }
     .status-pill { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; background: #e0f2fe; color: #0369a1; }
+    .loc-buttons { display: flex; gap: 8px; margin-top: 8px; }
+    .loc-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-weight: 700; font-size: 12px; cursor: pointer; color: #0f172a; }
+
+    /* Modal */
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .modal-bg.show { display: flex; }
+    .modal { background: #fff; width: 100%; max-width: 560px; border-radius: 16px; overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #e2e8f0; }
+    .modal-body { padding: 16px; overflow-y: auto; }
+    .modal-foot { padding: 12px 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 8px; }
+    .modal-close { border: none; background: #f1f5f9; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; }
+    #editShopMap { height: 280px; width: 100%; border-radius: 10px; margin-top: 8px; display: none; }
   </style>
 </head>
 <body>
@@ -43,7 +57,10 @@
     </div>
 
     <div class="card">
-      <h2>Your Shop</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 style="margin:0;">Your Shop</h2>
+        <button class="btn" onclick="openEditShop()">✏️ Edit Shop</button>
+      </div>
       <div id="shopInfo" style="font-size:13px;color:#334155;"></div>
       <div style="margin-top:8px;">
         <strong style="font-size:13px;">Public Store Link:</strong><br />
@@ -96,24 +113,71 @@
     </div>
   </div>
 
+  <!-- Edit Shop Modal -->
+  <div class="modal-bg" id="editShopModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 style="font-size:16px;">Edit Shop Details</h3>
+        <button class="modal-close" onclick="closeEditShop()">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>Shop Name</label>
+        <input id="eName" />
+        <div class="row">
+          <div><label>Phone</label><input id="ePhone" placeholder="+220..." /></div>
+          <div><label>WhatsApp</label><input id="eWhatsapp" placeholder="+220..." /></div>
+        </div>
+        <label>Address</label>
+        <input id="eAddress" placeholder="Bakau New Town" />
+
+        <div class="loc-buttons">
+          <button type="button" class="loc-btn" onclick="useShopCurrentLocation()">📍 Use Current Location</button>
+          <button type="button" class="loc-btn" onclick="toggleShopMap()">🗺️ Pick on Map</button>
+        </div>
+        <div id="editShopMap"></div>
+
+        <div class="row">
+          <div><label>Latitude</label><input id="eLat" placeholder="13.4785" /></div>
+          <div><label>Longitude</label><input id="eLng" placeholder="-16.6810" /></div>
+        </div>
+        <div id="editShopMsg" class="msg"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn secondary" onclick="closeEditShop()">Cancel</button>
+        <button class="btn green" onclick="saveShopDetails()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.0.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const token = localStorage.getItem('yegg_vendor_token');
     const vendorRaw = localStorage.getItem('yegg_vendor');
     if (!token || !vendorRaw) window.location.href = '/vendor.html';
-    const vendor = JSON.parse(vendorRaw);
+    let vendor = JSON.parse(vendorRaw);
 
-    document.getElementById('shopTitle').textContent = vendor.name + ' — Dashboard';
-    document.getElementById('shopInfo').innerHTML = `
-      <div><strong>Slug:</strong> ${vendor.slug}</div>
-      <div><strong>Phone:</strong> ${vendor.phone || '-'}</div>
-      <div><strong>WhatsApp:</strong> ${vendor.whatsapp || '-'}</div>
-      <div><strong>Address:</strong> ${vendor.address || '-'}</div>
-    `;
-    const link = window.location.origin + '/shop.html?vendor=' + vendor.slug;
-    const shopLinkEl = document.getElementById('shopLink');
-    shopLinkEl.textContent = link;
-    shopLinkEl.href = link;
+    let mapPick = null;
+    let mapPickMarker = null;
+    let mapPickLatLng = null;
+
+    function renderShopInfo() {
+      document.getElementById('shopTitle').textContent = vendor.name + ' — Dashboard';
+      document.getElementById('shopInfo').innerHTML = `
+        <div><strong>Slug:</strong> ${vendor.slug}</div>
+        <div><strong>Phone:</strong> ${vendor.phone || '-'}</div>
+        <div><strong>WhatsApp:</strong> ${vendor.whatsapp || '-'}</div>
+        <div><strong>Address:</strong> ${vendor.address || '-'}</div>
+        <div><strong>Location:</strong> ${vendor.lat && vendor.lng ? `${Number(vendor.lat).toFixed(5)}, ${Number(vendor.lng).toFixed(5)}` : 'Not set'}</div>
+      `;
+      const link = window.location.origin + '/shop.html?vendor=' + vendor.slug;
+      const shopLinkEl = document.getElementById('shopLink');
+      shopLinkEl.textContent = link;
+      shopLinkEl.href = link;
+    }
+    renderShopInfo();
 
     const socket = io();
     socket.emit('join_admin');
@@ -121,10 +185,7 @@
     socket.on('order_status', () => loadVendorOrders());
 
     function authHeaders() {
-      return {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + token,
-      };
+      return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
     }
 
     function logout() {
@@ -133,6 +194,101 @@
       window.location.href = '/vendor.html';
     }
 
+    // ---- Edit Shop Modal ----
+    function openEditShop() {
+      document.getElementById('eName').value = vendor.name || '';
+      document.getElementById('ePhone').value = vendor.phone || '';
+      document.getElementById('eWhatsapp').value = vendor.whatsapp || '';
+      document.getElementById('eAddress').value = vendor.address || '';
+      document.getElementById('eLat').value = vendor.lat ?? '';
+      document.getElementById('eLng').value = vendor.lng ?? '';
+      document.getElementById('editShopMsg').textContent = '';
+      document.getElementById('editShopMap').style.display = 'none';
+      document.getElementById('editShopModal').classList.add('show');
+    }
+
+    function closeEditShop() {
+      document.getElementById('editShopModal').classList.remove('show');
+    }
+
+    function toggleShopMap() {
+      const box = document.getElementById('editShopMap');
+      if (box.style.display === 'block') { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+
+      const curLat = parseFloat(document.getElementById('eLat').value) || 13.4549;
+      const curLng = parseFloat(document.getElementById('eLng').value) || -16.5790;
+
+      if (!mapPick) {
+        mapPick = L.map('editShopMap').setView([curLat, curLng], 13);
+        L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(mapPick);
+        mapPick.on('click', (e) => {
+          const { lat, lng } = e.latlng;
+          mapPickLatLng = { lat, lng };
+          if (mapPickMarker) mapPickMarker.setLatLng([lat, lng]);
+          else mapPickMarker = L.marker([lat, lng]).addTo(mapPick);
+          document.getElementById('eLat').value = lat.toFixed(6);
+          document.getElementById('eLng').value = lng.toFixed(6);
+        });
+      } else {
+        mapPick.setView([curLat, curLng], 13);
+      }
+      setTimeout(() => mapPick.invalidateSize(), 60);
+    }
+
+    function useShopCurrentLocation() {
+      if (!navigator.geolocation) { alert('Geolocation not supported'); return; }
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        document.getElementById('eLat').value = lat.toFixed(6);
+        document.getElementById('eLng').value = lng.toFixed(6);
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+          const j = await r.json();
+          if (j && j.display_name) document.getElementById('eAddress').value = j.display_name;
+        } catch (e) {
+          if (!document.getElementById('eAddress').value) {
+            document.getElementById('eAddress').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
+          }
+        }
+      }, (err) => alert('Location error: ' + err.message), { enableHighAccuracy: true });
+    }
+
+    async function saveShopDetails() {
+      const msg = document.getElementById('editShopMsg');
+      msg.className = 'msg';
+      msg.textContent = 'Saving...';
+      const latVal = document.getElementById('eLat').value;
+      const lngVal = document.getElementById('eLng').value;
+      try {
+        const res = await fetch('/vendor/me', {
+          method: 'PUT',
+          headers: authHeaders(),
+          body: JSON.stringify({
+            name: document.getElementById('eName').value.trim(),
+            phone: document.getElementById('ePhone').value.trim(),
+            whatsapp: document.getElementById('eWhatsapp').value.trim(),
+            address: document.getElementById('eAddress').value.trim(),
+            lat: latVal ? parseFloat(latVal) : null,
+            lng: lngVal ? parseFloat(lngVal) : null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save');
+        vendor = data.vendor;
+        localStorage.setItem('yegg_vendor', JSON.stringify(vendor));
+        renderShopInfo();
+        msg.className = 'msg ok';
+        msg.textContent = 'Shop details updated ✓';
+        setTimeout(closeEditShop, 600);
+      } catch (err) {
+        msg.className = 'msg error';
+        msg.textContent = err.message;
+      }
+    }
+
+    // ---- Orders & Products ----
     async function loadVendorOrders() {
       const el = document.getElementById('vendorOrders');
       if (!el) return;
@@ -193,7 +349,6 @@
           let w = img.width, h = img.height;
           if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
           else if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
-
           const canvas = document.createElement('canvas');
           canvas.width = w; canvas.height = h;
           const ctx = canvas.getContext('2d');
