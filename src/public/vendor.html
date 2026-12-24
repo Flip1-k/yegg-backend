@@ -4,21 +4,32 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Yegg — Vendor Portal</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, sans-serif; background: #f5f6f8; padding: 24px; }
-    .card { max-width: 460px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 24px; }
+    .card { max-width: 480px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
     h1 { font-size: 20px; margin-bottom: 6px; }
-    p.sub { font-size: 13px; color: #6b7280; margin-bottom: 16px; }
+    p.sub { font-size: 13px; color: #64748b; margin-bottom: 16px; }
     label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
-    input { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
-    button { width: 100%; padding: 12px; margin-top: 16px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #1a1a2e; color: #fff; font-size: 15px; }
+    input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    button.main { width: 100%; padding: 12px; margin-top: 16px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #0f172a; color: #fff; font-size: 15px; }
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-    .tabs button { margin-top: 0; background: #f3f4f6; color: #111827; }
-    .tabs button.active { background: #1a1a2e; color: #fff; }
+    .tabs button { margin-top: 0; background: #f1f5f9; color: #0f172a; padding: 10px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; flex: 1; }
+    .tabs button.active { background: #0f172a; color: #fff; }
     .msg { margin-top: 12px; font-size: 13px; }
     .error { color: #dc2626; }
     .hidden { display: none; }
+    .loc-buttons { display: flex; gap: 8px; margin-top: 8px; }
+    .loc-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-weight: 700; font-size: 12px; cursor: pointer; color: #0f172a; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .modal-bg.show { display: flex; }
+    .modal { background: #fff; width: 100%; max-width: 640px; border-radius: 16px; overflow: hidden; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #e2e8f0; }
+    .modal-close { border: none; background: #f1f5f9; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; }
+    #pickMap { height: 320px; width: 100%; }
+    .modal-foot { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e2e8f0; }
+    .modal-foot button { padding: 10px 16px; border-radius: 10px; border: none; background: #16a34a; color: #fff; font-weight: 800; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -36,7 +47,7 @@
       <input id="loginName" placeholder="e.g. Bakau Fresh Market" />
       <label>Password</label>
       <input id="loginPassword" type="password" />
-      <button onclick="doLogin()">Login</button>
+      <button class="main" onclick="doLogin()">Login</button>
     </div>
 
     <div id="registerForm" class="hidden">
@@ -48,19 +59,46 @@
       <input id="regWhatsapp" placeholder="+220..." />
       <label>Address</label>
       <input id="regAddress" placeholder="Bakau Market" />
+
+      <div class="loc-buttons">
+        <button type="button" class="loc-btn" onclick="useShopLocation()">📍 Use Current Location</button>
+        <button type="button" class="loc-btn" onclick="openShopMap()">🗺️ Select on Map</button>
+      </div>
+
       <label>Latitude (optional)</label>
       <input id="regLat" placeholder="13.4785" />
       <label>Longitude (optional)</label>
       <input id="regLng" placeholder="-16.6810" />
       <label>Password (min 6 chars)</label>
       <input id="regPassword" type="password" />
-      <button onclick="doRegister()">Create Shop</button>
+      <button class="main" onclick="doRegister()">Create Shop</button>
     </div>
 
     <div id="msg" class="msg"></div>
   </div>
 
+  <div class="modal-bg" id="shopMapModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Tap map to set shop location</h3>
+        <button class="modal-close" onclick="closeShopMap()">✕</button>
+      </div>
+      <div id="pickMap"></div>
+      <div class="modal-foot">
+        <small id="pickedCoords" style="color:#64748b;font-size:12px;">No location selected</small>
+        <button onclick="confirmShopPick()">Use This Location</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.0.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script>
+    let shopMap = null;
+    let shopMarker = null;
+    let pickedShopLatLng = null;
+
     function showTab(tab) {
       const login = document.getElementById('loginForm');
       const reg = document.getElementById('registerForm');
@@ -126,6 +164,69 @@
         saveAuth(data);
       } catch (err) {
         msg.className = 'msg error'; msg.textContent = err.message;
+      }
+    }
+
+    function useShopLocation() {
+      if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          document.getElementById('regLat').value = lat.toFixed(6);
+          document.getElementById('regLng').value = lng.toFixed(6);
+          try {
+            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+            const j = await r.json();
+            if (j && j.display_name) document.getElementById('regAddress').value = j.display_name;
+          } catch (e) {
+            if (!document.getElementById('regAddress').value) {
+              document.getElementById('regAddress').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
+            }
+          }
+        },
+        (err) => alert('Could not get location: ' + err.message),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function openShopMap() {
+      document.getElementById('shopMapModal').classList.add('show');
+      const curLat = parseFloat(document.getElementById('regLat').value) || 13.4549;
+      const curLng = parseFloat(document.getElementById('regLng').value) || -16.5790;
+
+      if (!shopMap) {
+        shopMap = L.map('pickMap').setView([curLat, curLng], 13);
+        L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(shopMap);
+
+        shopMap.on('click', (e) => {
+          const { lat, lng } = e.latlng;
+          pickedShopLatLng = { lat, lng };
+          if (shopMarker) shopMarker.setLatLng([lat, lng]);
+          else shopMarker = L.marker([lat, lng]).addTo(shopMap);
+          document.getElementById('pickedCoords').textContent = `Picked: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        });
+      }
+      setTimeout(() => shopMap.invalidateSize(), 50);
+    }
+
+    function closeShopMap() {
+      document.getElementById('shopMapModal').classList.remove('show');
+    }
+
+    async function confirmShopPick() {
+      if (!pickedShopLatLng) { alert('Tap on the map first.'); return; }
+      const { lat, lng } = pickedShopLatLng;
+      document.getElementById('regLat').value = lat.toFixed(6);
+      document.getElementById('regLng').value = lng.toFixed(6);
+      closeShopMap();
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+        const j = await r.json();
+        if (j && j.display_name) document.getElementById('regAddress').value = j.display_name;
+        else document.getElementById('regAddress').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
+      } catch (e) {
+        document.getElementById('regAddress').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
       }
     }
   </script>
