@@ -9,6 +9,7 @@ const { requireAdmin } = require('../middleware/requireAdmin');
 const { addTrackingEvent } = require('../services/orderService');
 const { getIO } = require('../socket');
 const { normalizePhone } = require('../services/authService');
+const { assertDispatchTransition, StateTransitionError } = require('../domain/orderStateMachine');
 
 const router = express.Router();
 
@@ -28,7 +29,6 @@ router.post('/admin/create', requireAdmin, async (req, res) => {
     const pinHash = await bcrypt.hash(pin, 10);
     const e164 = normalizePhone(phone);
 
-    // 1) upsert user row (role: rider) — idempotent on phone
     const u = await pool.query(
       `INSERT INTO users (role, full_name, phone, password_hash)
        VALUES ('rider', $1, $2, $3)
@@ -38,7 +38,6 @@ router.post('/admin/create', requireAdmin, async (req, res) => {
     );
     const userId = u.rows[0].id;
 
-    // 2) insert rider linked to that user
     const result = await pool.query(
       `INSERT INTO riders (name, phone, pin_hash, user_id) VALUES ($1,$2,$3,$4)
        RETURNING id, name, phone, active, is_available, created_at`,
@@ -73,30 +72,55 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
 
     const o = await pool.query(`SELECT * FROM orders WHERE order_number = $1`, [orderNumber]);
     const order = o.rows[0];
-    if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    await pool.query(
-      `UPDATE orders
-       SET rider_id = $1, rider_name = $2, assignment_status = 'assigned', updated_at = NOW()
-       WHERE order_number = $3`,
-      [rider.id, rider.name, orderNumber]
-    );
+    // Also check vendor_orders (new model)
+    const voRes = await pool.query(`SELECT * FROM vendor_orders WHERE order_number = $1`, [orderNumber]);
+    const vo = voRes.rows[0];
 
-    await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `Assigned to rider ${rider.name}`);
+    if (!order && !vo) return res.status(404).json({ error: 'Order not found' });
+
+    // Mirror legacy orders update (if present)
+    if (order) {
+      await pool.query(
+        `UPDATE orders
+         SET rider_id = $1, rider_name = $2, assignment_status = 'assigned', updated_at = NOW()
+         WHERE order_number = $3`,
+        [rider.id, rider.name, orderNumber]
+      );
+      await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `Assigned to rider ${rider.name}`);
+    }
+
+    // Mirror vendor_orders (if present)
+    if (vo) {
+      try {
+        assertDispatchTransition(vo.dispatch_status, 'assigned');
+      } catch (e) {
+        if (e instanceof StateTransitionError) {
+          return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+        }
+        throw e;
+      }
+      await pool.query(
+        `UPDATE vendor_orders
+         SET rider_id = $1, rider_name = $2, assignment_status = 'assigned', dispatch_status = 'assigned'
+         WHERE id = $3`,
+        [rider.id, rider.name, vo.id]
+      );
+    }
 
     const io = getIO();
     if (io) {
-      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: order.status || 'pending' });
+      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: (order && order.status) || 'pending' });
       io.to('admin_room').emit('dispatch_update', {
         orderNumber,
-        status: order.status || 'pending',
+        status: (order && order.status) || 'pending',
         riderName: rider.name,
         assignmentStatus: 'assigned',
       });
       io.to(`rider:${rider.id}`).emit('new_assignment', {
         orderNumber,
-        pickupAddress: order.pickup_address,
-        deliveryAddress: order.delivery_address,
+        pickupAddress: (order && order.pickup_address) || null,
+        deliveryAddress: (order && order.delivery_address) || null,
       });
     }
 
@@ -168,10 +192,10 @@ router.patch('/availability', requireRiderAuth, async (req, res) => {
   }
 });
 
-// RIDER: get my assigned orders
+// RIDER: get my assigned orders (unions legacy orders + vendor_orders)
 router.get('/orders', requireRiderAuth, async (req, res) => {
   try {
-    const result = await pool.query(
+    const { rows: legacy } = await pool.query(
       `SELECT o.order_number, o.status, o.assignment_status, o.customer_phone,
               o.pickup_address, o.delivery_address, o.description, o.total_amount,
               o.pickup_lat, o.pickup_lng, o.delivery_lat, o.delivery_lng,
@@ -181,7 +205,31 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
        ORDER BY o.created_at DESC`,
       [req.rider.id]
     );
-    res.json({ orders: result.rows });
+
+    const { rows: newModel } = await pool.query(
+      `SELECT vo.order_number,
+              vo.dispatch_status AS status,
+              vo.assignment_status,
+              og.customer_phone,
+              og.pickup_address,
+              og.delivery_address,
+              '' AS description,
+              (og.total_minor / 100.0) AS total_amount,
+              og.pickup_lat, og.pickup_lng, og.delivery_lat, og.delivery_lng,
+              vo.rider_lat, vo.rider_lng,
+              vo.created_at
+       FROM vendor_orders vo
+       JOIN order_groups og ON og.id = vo.order_group_id
+       WHERE vo.rider_id = $1
+       ORDER BY vo.created_at DESC`,
+      [req.rider.id]
+    );
+
+    // De-dupe: prefer the new-model row when the same order_number appears in both
+    const seen = new Set(newModel.map(r => r.order_number));
+    const combined = [...newModel, ...legacy.filter(r => !seen.has(r.order_number))];
+
+    res.json({ orders: combined });
   } catch (err) {
     console.error('Rider orders error:', err.message);
     res.status(500).json({ error: 'Could not load orders' });
@@ -202,20 +250,55 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
       [orderNumber, req.rider.id]
     );
     const order = o.rows[0];
-    if (!order) return res.status(404).json({ error: 'Order not found or not assigned to you' });
+
+    const voRes = await pool.query(
+      `SELECT * FROM vendor_orders WHERE order_number = $1 AND rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    const vo = voRes.rows[0];
+
+    if (!order && !vo) return res.status(404).json({ error: 'Order not found or not assigned to you' });
 
     if (decision === 'accepted') {
-      await pool.query(
-        `UPDATE orders SET assignment_status = 'accepted', updated_at = NOW() WHERE order_number = $1`,
-        [orderNumber]
-      );
-      await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `${req.rider.name} accepted delivery`);
+      if (order) {
+        await pool.query(
+          `UPDATE orders SET assignment_status = 'accepted', updated_at = NOW() WHERE order_number = $1`,
+          [orderNumber]
+        );
+        await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `${req.rider.name} accepted delivery`);
+      }
+      if (vo) {
+        try {
+          assertDispatchTransition(vo.dispatch_status, 'accepted');
+        } catch (e) {
+          if (e instanceof StateTransitionError) return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+          throw e;
+        }
+        await pool.query(
+          `UPDATE vendor_orders SET assignment_status = 'accepted', dispatch_status = 'accepted' WHERE id = $1`,
+          [vo.id]
+        );
+      }
     } else {
-      await pool.query(
-        `UPDATE orders SET rider_id = NULL, rider_name = NULL, assignment_status = 'rejected', updated_at = NOW() WHERE order_number = $1`,
-        [orderNumber]
-      );
-      await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `${req.rider.name} rejected delivery — needs reassignment`);
+      if (order) {
+        await pool.query(
+          `UPDATE orders SET rider_id = NULL, rider_name = NULL, assignment_status = 'rejected', updated_at = NOW() WHERE order_number = $1`,
+          [orderNumber]
+        );
+        await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `${req.rider.name} rejected delivery — needs reassignment`);
+      }
+      if (vo) {
+        try {
+          assertDispatchTransition(vo.dispatch_status, 'rejected');
+        } catch (e) {
+          if (e instanceof StateTransitionError) return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+          throw e;
+        }
+        await pool.query(
+          `UPDATE vendor_orders SET rider_id = NULL, rider_name = NULL, assignment_status = 'rejected', dispatch_status = 'rejected' WHERE id = $1`,
+          [vo.id]
+        );
+      }
     }
 
     const io = getIO();
@@ -226,7 +309,7 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
         riderId: req.rider.id,
         decision,
       });
-      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: order.status || 'pending' });
+      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: (order && order.status) || 'pending' });
     }
 
     res.json({ ok: true, decision });
@@ -236,7 +319,7 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
   }
 });
 
-// RIDER: update delivery status
+// RIDER: update delivery status (state-machine enforced)
 const statusSchema = z.object({
   status: z.enum(['picked_up', 'in_transit', 'out_for_delivery', 'delivered']),
   note: z.string().max(300).optional().or(z.literal('')),
@@ -248,15 +331,62 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
     const parsed = statusSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid status' });
 
+    const { status, note } = parsed.data;
+
+    const voRes = await pool.query(
+      `SELECT * FROM vendor_orders WHERE order_number = $1 AND rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    const vo = voRes.rows[0];
+
     const o = await pool.query(
       `SELECT * FROM orders WHERE order_number = $1 AND rider_id = $2`,
       [orderNumber, req.rider.id]
     );
     const order = o.rows[0];
-    if (!order) return res.status(404).json({ error: 'Order not found or not assigned to you' });
 
-    const { status, note } = parsed.data;
-    await addTrackingEvent(orderNumber, status, order.delivery_address || '', note || `Status updated to ${status}`);
+    if (!vo && !order) return res.status(404).json({ error: 'Order not found or not assigned to you' });
+
+    // Enforce state machine on new-model row
+    if (vo) {
+      try {
+        assertDispatchTransition(vo.dispatch_status, status);
+      } catch (e) {
+        if (e instanceof StateTransitionError) {
+          return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+        }
+        throw e;
+      }
+      await pool.query(
+        `UPDATE vendor_orders
+         SET dispatch_status = $1,
+             vendor_status = CASE WHEN $1 = 'delivered' THEN 'fulfilled' ELSE vendor_status END
+         WHERE id = $2`,
+        [status, vo.id]
+      );
+      if (status === 'delivered') {
+        await pool.query(
+          `UPDATE order_groups SET order_status = 'completed' WHERE id = $1`,
+          [vo.order_group_id]
+        );
+      } else {
+        await pool.query(
+          `UPDATE order_groups
+           SET order_status = 'in_progress'
+           WHERE id = $1 AND order_status IN ('awaiting_vendor','awaiting_payment')`,
+          [vo.order_group_id]
+        );
+      }
+    }
+
+    // Mirror onto legacy orders row if present
+    if (order) {
+      await pool.query(
+        `UPDATE orders SET status = $1, updated_at = NOW() WHERE order_number = $2`,
+        [status, orderNumber]
+      );
+      await addTrackingEvent(orderNumber, status, order.delivery_address || '', note || `Status updated to ${status}`);
+    }
 
     const io = getIO();
     if (io) {
@@ -268,6 +398,61 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
   } catch (err) {
     console.error('Rider status error:', err.message);
     res.status(500).json({ error: 'Could not update status' });
+  }
+});
+
+// RIDER: verify pickup OTP (vendor reads 4-digit code aloud at pickup)
+const otpSchema = z.object({
+  otp: z.string().regex(/^\d{4}$/),
+});
+
+router.post('/orders/:orderNumber/pickup-otp', requireRiderAuth, async (req, res) => {
+  try {
+    const parsed = otpSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'OTP must be 4 digits' });
+    const { otp } = parsed.data;
+    const { orderNumber } = req.params;
+
+    const { rows: voRows } = await pool.query(
+      `SELECT * FROM vendor_orders WHERE order_number = $1 AND rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    const vo = voRows[0];
+    if (!vo) return res.status(404).json({ error: 'Order not assigned to you' });
+    if (!vo.otp_pickup_hash) return res.status(409).json({ error: 'No pickup OTP set yet — vendor must accept first' });
+
+    const ok = await bcrypt.compare(otp, vo.otp_pickup_hash);
+    if (!ok) return res.status(403).json({ error: 'Incorrect pickup OTP' });
+
+    try {
+      assertDispatchTransition(vo.dispatch_status, 'picked_up');
+    } catch (e) {
+      if (e instanceof StateTransitionError) {
+        return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      }
+      throw e;
+    }
+
+    await pool.query(
+      `UPDATE vendor_orders SET dispatch_status = 'picked_up' WHERE id = $1`,
+      [vo.id]
+    );
+    await pool.query(
+      `UPDATE orders SET status = 'picked_up', updated_at = NOW() WHERE order_number = $1`,
+      [orderNumber]
+    );
+    await addTrackingEvent(orderNumber, 'picked_up', '', 'Pickup OTP verified — rider collected order');
+
+    const io = getIO();
+    if (io) {
+      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: 'picked_up' });
+      io.to('admin_room').emit('dispatch_update', { orderNumber, status: 'picked_up', riderName: req.rider.name });
+    }
+
+    res.json({ ok: true, dispatch_status: 'picked_up' });
+  } catch (err) {
+    console.error('pickup OTP error:', err.message);
+    res.status(500).json({ error: 'Could not verify pickup OTP' });
   }
 });
 
@@ -284,10 +469,18 @@ router.post('/orders/:orderNumber/location', requireRiderAuth, async (req, res) 
       `SELECT * FROM orders WHERE order_number = $1 AND rider_id = $2`,
       [orderNumber, req.rider.id]
     );
-    if (!o.rows[0]) return res.status(404).json({ error: 'Order not assigned to you' });
+    const voRes = await pool.query(
+      `SELECT * FROM vendor_orders WHERE order_number = $1 AND rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    if (!o.rows[0] && !voRes.rows[0]) return res.status(404).json({ error: 'Order not assigned to you' });
 
     await pool.query(
       `UPDATE orders SET rider_lat = $1, rider_lng = $2, rider_name = $3, updated_at = NOW() WHERE order_number = $4`,
+      [lat, lng, req.rider.name, orderNumber]
+    );
+    await pool.query(
+      `UPDATE vendor_orders SET rider_lat = $1, rider_lng = $2, rider_name = $3 WHERE order_number = $4`,
       [lat, lng, req.rider.name, orderNumber]
     );
 

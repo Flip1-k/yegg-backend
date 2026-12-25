@@ -1,10 +1,13 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const pool = require('../db/pool');
 const { jwtSecret } = require('../config/env');
 const { requireVendorAuth } = require('../middleware/auth');
+const { toMinor } = require('../utils/money');
+const { assertVendorTransition, StateTransitionError } = require('../domain/orderStateMachine');
 
 const router = express.Router();
 
@@ -17,6 +20,7 @@ function slugify(text) {
     .slice(0, 80);
 }
 
+// ---------- Registration / Login ----------
 const registerSchema = z.object({
   name: z.string().min(2).max(120),
   phone: z.string().min(6).max(32).optional().or(z.literal('')),
@@ -35,7 +39,7 @@ router.post('/register', async (req, res) => {
     }
 
     const { name, phone, whatsapp, address, lat, lng, password } = parsed.data;
-    let baseSlug = slugify(name) || 'vendor';
+    const baseSlug = slugify(name) || 'vendor';
 
     let slug = baseSlug;
     let suffix = 1;
@@ -118,6 +122,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// ---------- Profile ----------
 router.get('/me', requireVendorAuth, async (req, res) => {
   const result = await pool.query(
     `SELECT id, name, slug, phone, whatsapp, address, lat, lng, active, created_at
@@ -192,6 +197,7 @@ router.put('/me', requireVendorAuth, async (req, res) => {
   }
 });
 
+// ---------- Products ----------
 const productSchema = z.object({
   name: z.string().min(1).max(160),
   description: z.string().max(1000).optional().or(z.literal('')),
@@ -216,10 +222,12 @@ router.post('/products', requireVendorAuth, async (req, res) => {
     }
 
     const { name, description, price, image_url, available } = parsed.data;
+    const priceMinor = toMinor(price);
+
     const result = await pool.query(
-      `INSERT INTO products (vendor_id, name, description, price, image_url, available)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [req.vendor.id, name, description || null, price, image_url || null, available ?? true]
+      `INSERT INTO products (vendor_id, name, description, price, price_minor, image_url, available)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [req.vendor.id, name, description || null, price, priceMinor, image_url || null, available ?? true]
     );
     res.status(201).json({ product: result.rows[0] });
   } catch (err) {
@@ -247,19 +255,24 @@ router.put('/products/:id', requireVendorAuth, async (req, res) => {
     const p = current.rows[0];
     const d = parsed.data;
 
+    const newPrice = d.price ?? p.price;
+    const newPriceMinor = d.price !== undefined ? toMinor(d.price) : p.price_minor;
+
     const result = await pool.query(
       `UPDATE products SET
          name = $1,
          description = $2,
          price = $3,
-         image_url = $4,
-         available = $5
-       WHERE id = $6 AND vendor_id = $7
+         price_minor = $4,
+         image_url = $5,
+         available = $6
+       WHERE id = $7 AND vendor_id = $8
        RETURNING *`,
       [
         d.name ?? p.name,
         d.description !== undefined ? (d.description || null) : p.description,
-        d.price ?? p.price,
+        newPrice,
+        newPriceMinor,
         d.image_url !== undefined ? (d.image_url || null) : p.image_url,
         d.available ?? p.available,
         id,
@@ -290,6 +303,217 @@ router.delete('/products/:id', requireVendorAuth, async (req, res) => {
   }
 });
 
+// ============================================================
+// Phase B5 — Vendor fulfillment (new vendor_orders model)
+// Declared BEFORE legacy GET /orders (Option A ordering).
+// ============================================================
+
+// GET /vendor/orders/list — vendor-scoped new-model orders
+router.get('/orders/list', requireVendorAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT vo.id, vo.order_number, vo.order_group_id, vo.vendor_status, vo.dispatch_status,
+              vo.assignment_status, vo.rider_id, vo.rider_name, vo.rider_phone,
+              vo.rider_lat, vo.rider_lng, vo.subtotal_minor, vo.commission_bps_snapshot,
+              vo.commission_minor, vo.vendor_payout_minor, vo.currency,
+              vo.created_at, vo.updated_at,
+              og.order_group_number, og.customer_phone, og.delivery_address,
+              og.delivery_lat, og.delivery_lng, og.order_status AS group_status
+       FROM vendor_orders vo
+       JOIN order_groups og ON og.id = vo.order_group_id
+       WHERE vo.vendor_id = $1
+       ORDER BY vo.created_at DESC
+       LIMIT 100`,
+      [req.vendor.id]
+    );
+    res.json({ orders: rows });
+  } catch (err) {
+    console.error('Vendor orders list error:', err.message);
+    res.status(500).json({ error: 'Could not load orders' });
+  }
+});
+
+// POST /vendor/orders/:orderNumber/accept
+//   awaiting_vendor -> accepted
+//   Generates pickup OTP (4-digit), stores bcrypt hash, returns plaintext ONCE.
+//   Idempotent: a second accept returns 200 with pickup_otp: null (not 409).
+router.post('/orders/:orderNumber/accept', requireVendorAuth, async (req, res) => {
+  try {
+    const { orderNumber } = req.params;
+    const { rows } = await pool.query(
+      `SELECT * FROM vendor_orders WHERE order_number = $1 AND vendor_id = $2`,
+      [orderNumber, req.vendor.id]
+    );
+    const vo = rows[0];
+    if (!vo) return res.status(404).json({ error: 'Order not found for your shop' });
+
+    // Idempotent accept — safe retry
+    if (vo.vendor_status === 'accepted') {
+      return res.json({
+        ok: true,
+        vendor_status: 'accepted',
+        pickup_otp: null,
+        note: 'Already accepted. Pickup OTP was issued on the first accept.',
+      });
+    }
+
+    try {
+      assertVendorTransition(vo.vendor_status, 'accepted');
+    } catch (e) {
+      if (e instanceof StateTransitionError) {
+        return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      }
+      throw e;
+    }
+
+    let pickupOtpPlain = null;
+    let pickupOtpHash = vo.otp_pickup_hash;
+    if (!pickupOtpHash) {
+      pickupOtpPlain = String(crypto.randomInt(1000, 10000));
+      pickupOtpHash = await bcrypt.hash(pickupOtpPlain, 10);
+    }
+
+    await pool.query(
+      `UPDATE vendor_orders
+       SET vendor_status = 'accepted', otp_pickup_hash = $1
+       WHERE id = $2`,
+      [pickupOtpHash, vo.id]
+    );
+    await pool.query(
+      `UPDATE order_groups
+       SET order_status = 'in_progress'
+       WHERE id = $1 AND order_status IN ('awaiting_vendor','awaiting_payment')`,
+      [vo.order_group_id]
+    );
+
+    res.json({
+      ok: true,
+      vendor_status: 'accepted',
+      pickup_otp: pickupOtpPlain,
+      note: pickupOtpPlain
+        ? 'Show this 4-digit code to the rider at pickup. It is shown only once.'
+        : 'Already accepted. Pickup OTP was issued on the first accept.',
+    });
+  } catch (err) {
+    console.error('Vendor accept error:', err.message);
+    res.status(500).json({ error: 'Could not accept order' });
+  }
+});
+
+// POST /vendor/orders/:orderNumber/reject
+//   awaiting_vendor -> rejected   (restores stock)
+router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { orderNumber } = req.params;
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      `SELECT * FROM vendor_orders WHERE order_number = $1 AND vendor_id = $2 FOR UPDATE`,
+      [orderNumber, req.vendor.id]
+    );
+    const vo = rows[0];
+    if (!vo) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Order not found' }); }
+
+    try {
+      assertVendorTransition(vo.vendor_status, 'rejected');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      if (e instanceof StateTransitionError) {
+        return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      }
+      throw e;
+    }
+
+    const { rows: items } = await client.query(
+      'SELECT product_id, quantity FROM order_items WHERE vendor_order_id = $1',
+      [vo.id]
+    );
+    for (const it of items) {
+      await client.query(
+        `UPDATE products
+         SET stock_qty = stock_qty + $1,
+             available = CASE WHEN stock_qty + $1 > 0 THEN TRUE ELSE available END
+         WHERE id = $2`,
+        [it.quantity, it.product_id]
+      );
+    }
+
+    await client.query(
+      `UPDATE vendor_orders SET vendor_status = 'rejected' WHERE id = $1`,
+      [vo.id]
+    );
+    await client.query('COMMIT');
+
+    res.json({ ok: true, vendor_status: 'rejected', stock_restored: items.length });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Vendor reject error:', err.message);
+    res.status(500).json({ error: 'Could not reject order' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /vendor/orders/:orderNumber/preparing   accepted -> preparing
+router.post('/orders/:orderNumber/preparing', requireVendorAuth, async (req, res) => {
+  try {
+    const { orderNumber } = req.params;
+    const { rows } = await pool.query(
+      'SELECT * FROM vendor_orders WHERE order_number = $1 AND vendor_id = $2',
+      [orderNumber, req.vendor.id]
+    );
+    const vo = rows[0];
+    if (!vo) return res.status(404).json({ error: 'Order not found' });
+
+    if (vo.vendor_status === 'preparing') {
+      return res.json({ ok: true, vendor_status: 'preparing' });
+    }
+
+    try {
+      assertVendorTransition(vo.vendor_status, 'preparing');
+    } catch (e) {
+      if (e instanceof StateTransitionError) return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      throw e;
+    }
+    await pool.query(`UPDATE vendor_orders SET vendor_status='preparing' WHERE id=$1`, [vo.id]);
+    res.json({ ok: true, vendor_status: 'preparing' });
+  } catch (err) {
+    console.error('Vendor preparing error:', err.message);
+    res.status(500).json({ error: 'Could not mark preparing' });
+  }
+});
+
+// POST /vendor/orders/:orderNumber/ready   preparing -> ready_for_pickup
+router.post('/orders/:orderNumber/ready', requireVendorAuth, async (req, res) => {
+  try {
+    const { orderNumber } = req.params;
+    const { rows } = await pool.query(
+      'SELECT * FROM vendor_orders WHERE order_number = $1 AND vendor_id = $2',
+      [orderNumber, req.vendor.id]
+    );
+    const vo = rows[0];
+    if (!vo) return res.status(404).json({ error: 'Order not found' });
+
+    if (vo.vendor_status === 'ready_for_pickup') {
+      return res.json({ ok: true, vendor_status: 'ready_for_pickup' });
+    }
+
+    try {
+      assertVendorTransition(vo.vendor_status, 'ready_for_pickup');
+    } catch (e) {
+      if (e instanceof StateTransitionError) return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      throw e;
+    }
+    await pool.query(`UPDATE vendor_orders SET vendor_status='ready_for_pickup' WHERE id=$1`, [vo.id]);
+    res.json({ ok: true, vendor_status: 'ready_for_pickup' });
+  } catch (err) {
+    console.error('Vendor ready error:', err.message);
+    res.status(500).json({ error: 'Could not mark ready' });
+  }
+});
+
+// ---------- Legacy orders endpoint (kept for backward compat) ----------
 router.get('/orders', requireVendorAuth, async (req, res) => {
   try {
     const result = await pool.query(
@@ -308,6 +532,7 @@ router.get('/orders', requireVendorAuth, async (req, res) => {
   }
 });
 
+// ---------- Public ----------
 router.get('/public/list', async (req, res) => {
   try {
     const result = await pool.query(
@@ -333,7 +558,7 @@ router.get('/public/:slug', async (req, res) => {
     if (!vendor) return res.status(404).json({ error: 'Shop not found' });
 
     const pRes = await pool.query(
-      `SELECT id, name, description, price, image_url, available
+      `SELECT id, name, description, price, price_minor, image_url, available, stock_qty
        FROM products WHERE vendor_id = $1 AND available = TRUE ORDER BY created_at DESC`,
       [vendor.id]
     );

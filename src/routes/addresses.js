@@ -30,7 +30,6 @@ function shape(row) {
   };
 }
 
-// GET /addresses — list my addresses
 router.get('/', async (req, res, next) => {
   try {
     const { rows } = await pool.query(
@@ -42,7 +41,6 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// POST /addresses — create
 router.post('/', async (req, res, next) => {
   try {
     const parsed = addressSchema.safeParse(req.body);
@@ -51,7 +49,6 @@ router.post('/', async (req, res, next) => {
     }
     const { label, full_address, lat, lng, phone, is_default } = parsed.data;
 
-    // If this is the first address or is_default is true, unset any existing default in the same tx
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -83,7 +80,6 @@ router.post('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// PATCH /addresses/:id
 router.patch('/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -138,7 +134,6 @@ router.patch('/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// DELETE /addresses/:id
 router.delete('/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -156,7 +151,6 @@ router.delete('/:id', async (req, res, next) => {
       const wasDefault = owned[0].is_default;
       await client.query('DELETE FROM customer_addresses WHERE id = $1 AND user_id = $2', [id, req.user.sub]);
       if (wasDefault) {
-        // Promote most recent remaining address to default
         await client.query(
           `UPDATE customer_addresses SET is_default = TRUE
            WHERE id = (SELECT id FROM customer_addresses WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1)`,
