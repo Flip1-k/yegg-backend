@@ -34,34 +34,35 @@
     .item:last-child { border-bottom: none; }
     .item-name { font-weight: 700; font-size: 14px; }
     .item-price { font-size: 12px; color: var(--muted); }
+    .item-vendor { font-size: 11px; color: #94a3b8; font-weight: 600; }
     .qty-box { display: flex; align-items: center; gap: 8px; background: #f1f5f9; border-radius: 10px; padding: 4px 8px; }
     .qty-btn { border: none; background: #fff; width: 26px; height: 26px; border-radius: 6px; font-weight: 800; cursor: pointer; }
     .total-row { display: flex; justify-content: space-between; font-weight: 800; font-size: 17px; margin-top: 14px; padding-top: 14px; border-top: 2px solid #f1f5f9; }
     label { display: block; font-size: 12px; font-weight: 700; margin: 12px 0 5px; color: #334155; }
-    input, textarea { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; outline: none; }
-    input:focus, textarea:focus { border-color: #2563eb; }
+    input, textarea, select { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; outline: none; }
+    input:focus, textarea:focus, select:focus { border-color: #2563eb; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .loc-buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
     .loc-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-weight: 700; font-size: 12px; cursor: pointer; color: #0f172a; }
     .loc-btn:hover { background: #f1f5f9; }
     .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; background: #0f172a; color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; margin-top: 16px; }
     .btn:hover { background: #1e293b; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .msg { margin-top: 12px; font-size: 14px; }
     .error { color: #dc2626; }
     .ok { color: #16a34a; }
     .success-box { background: #f0fdf4; border: 1px solid #86efac; border-radius: 12px; padding: 16px; margin-top: 14px; }
     .success-box a { display: inline-block; margin-top: 10px; background: #16a34a; color: #fff; padding: 10px 16px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 14px; }
+    .otp-panel { background: #fff7ed; border: 2px dashed #fb923c; border-radius: 12px; padding: 16px; margin: 12px 0; text-align: center; }
+    .otp-panel .label { font-size: 12px; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+    .otp-panel .code { font-size: 48px; font-weight: 900; letter-spacing: 12px; color: #ea580c; font-family: ui-monospace, monospace; margin: 8px 0; }
+    .otp-panel .hint { font-size: 12px; color: #7c2d12; }
+    .vendor-order { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 13px; }
 
     /* Map modal */
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(15,23,42,0.6);
-      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
-    }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
     .modal-bg.show { display: flex; }
-    .modal {
-      background: #fff; width: 100%; max-width: 640px; border-radius: 16px; overflow: hidden;
-      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-    }
+    .modal { background: #fff; width: 100%; max-width: 640px; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
     .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #e2e8f0; }
     .modal-head h3 { font-size: 16px; }
     .modal-close { border: none; background: #f1f5f9; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; }
@@ -81,6 +82,13 @@
   </div>
 
   <div class="wrap">
+    <div class="card" id="migrateBanner" style="display:none;background:#fffbeb;border-color:#fcd34d;">
+      <div style="font-size:13px;">
+        <strong>You have an older cart saved in this browser.</strong>
+        <button class="btn secondary" style="width:auto;padding:6px 12px;margin-top:8px;background:#fff;border:1px solid #cbd5e1;" onclick="migrateLegacyCart()">Import it now</button>
+      </div>
+    </div>
+
     <div class="card">
       <h2>Your Order</h2>
       <div id="cartItems">Loading...</div>
@@ -92,6 +100,14 @@
 
     <div class="card" id="checkoutForm">
       <h2>Delivery Details</h2>
+
+      <div id="savedAddressWrap" style="display:none;">
+        <label>Saved addresses</label>
+        <select id="savedAddressSelect" onchange="onSavedAddressSelect()">
+          <option value="">— Use a new address below —</option>
+        </select>
+      </div>
+
       <label>Phone Number (WhatsApp)</label>
       <input id="phone" placeholder="+220 7xx xxxx" />
 
@@ -144,51 +160,145 @@
     let pickMap = null;
     let pickMarker = null;
     let pickedLatLng = null;
+    let currentCart = { items: [], subtotal_minor: 0 };
 
-    function getCart() { return JSON.parse(localStorage.getItem('yegg_cart') || '[]'); }
-    function saveCart(cart) { localStorage.setItem('yegg_cart', JSON.stringify(cart)); }
+    const customerToken = localStorage.getItem('yegg_customer_token');
+    function authHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      if (customerToken) h['Authorization'] = 'Bearer ' + customerToken;
+      return h;
+    }
 
-    function renderCart() {
-      const cart = getCart();
+    // ---- Cart from server ----
+    async function loadCart() {
+      try {
+        const res = await fetch('/cart', { credentials: 'include' });
+        if (!res.ok) {
+          document.getElementById('cartItems').innerHTML = '<p style="color:#dc2626;font-size:14px;">Could not load cart.</p>';
+          return;
+        }
+        const data = await res.json();
+        currentCart = data;
+        renderCart(data);
+      } catch (e) {
+        document.getElementById('cartItems').innerHTML = '<p style="color:#dc2626;font-size:14px;">Could not load cart: ' + e.message + '</p>';
+      }
+    }
+
+    function money(minor) {
+      const n = Number(minor || 0) / 100;
+      return n.toFixed(2) + ' GMD';
+    }
+
+    function renderCart(data) {
       const el = document.getElementById('cartItems');
       const totalRow = document.getElementById('totalRow');
       const totalText = document.getElementById('totalText');
-      if (!cart.length) {
+      const items = data.items || [];
+      if (!items.length) {
         el.innerHTML = '<p style="color:#64748b;font-size:14px;">Your cart is empty. <a href="/store.html" style="color:#2563eb;font-weight:700;">Browse shops →</a></p>';
         totalRow.style.display = 'none';
         return;
       }
-      let total = 0;
-      el.innerHTML = cart.map((i, idx) => {
-        total += i.price * i.quantity;
-        return `
-          <div class="item">
-            <div>
-              <div class="item-name">${i.name}</div>
-              <div class="item-price">${i.price.toFixed(2)} GMD each</div>
-            </div>
-            <div class="qty-box">
-              <button class="qty-btn" onclick="changeQty(${idx}, -1)">−</button>
-              <span style="font-weight:700;font-size:13px;">${i.quantity}</span>
-              <button class="qty-btn" onclick="changeQty(${idx}, 1)">+</button>
-            </div>
-            <div style="font-weight:800;font-size:14px;min-width:70px;text-align:right;">
-              ${(i.price * i.quantity).toFixed(2)} GMD
-            </div>
+      el.innerHTML = items.map(it => `
+        <div class="item">
+          <div>
+            <div class="item-name">${it.product_name}</div>
+            <div class="item-price">${money(it.unit_price_minor)} each</div>
+            <div class="item-vendor">${it.vendor_name || ''}</div>
           </div>
-        `;
-      }).join('');
+          <div class="qty-box">
+            <button class="qty-btn" onclick="updateQty(${it.id}, ${it.quantity - 1})">−</button>
+            <span style="font-weight:700;font-size:13px;">${it.quantity}</span>
+            <button class="qty-btn" onclick="updateQty(${it.id}, ${it.quantity + 1})">+</button>
+          </div>
+          <div style="font-weight:800;font-size:14px;min-width:80px;text-align:right;">
+            ${money(it.line_total_minor)}
+          </div>
+        </div>
+      `).join('');
       totalRow.style.display = 'flex';
-      totalText.textContent = total.toFixed(2) + ' GMD';
+      totalText.textContent = money(data.subtotal_minor);
     }
 
-    function changeQty(idx, delta) {
-      const cart = getCart();
-      if (!cart[idx]) return;
-      cart[idx].quantity += delta;
-      if (cart[idx].quantity <= 0) cart.splice(idx, 1);
-      saveCart(cart);
-      renderCart();
+    async function updateQty(itemId, qty) {
+      if (qty < 0) return;
+      if (qty === 0) {
+        await fetch('/cart/items/' + itemId, { method: 'DELETE', credentials: 'include' });
+      } else {
+        await fetch('/cart/items/' + itemId, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ quantity: qty }),
+        });
+      }
+      loadCart();
+    }
+
+    // ---- Legacy localStorage cart migration ----
+    function checkLegacyCart() {
+      const legacy = localStorage.getItem('yegg_cart');
+      if (!legacy) return;
+      try {
+        const parsed = JSON.parse(legacy);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          document.getElementById('migrateBanner').style.display = 'block';
+        }
+      } catch (_) {}
+    }
+
+    async function migrateLegacyCart() {
+      const legacy = JSON.parse(localStorage.getItem('yegg_cart') || '[]');
+      for (const it of legacy) {
+        if (!it.productId) continue;
+        await fetch('/cart/items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ product_id: it.productId, quantity: it.quantity || 1 }),
+        });
+      }
+      localStorage.removeItem('yegg_cart');
+      document.getElementById('migrateBanner').style.display = 'none';
+      loadCart();
+    }
+
+    // ---- Saved addresses (if customer logged in) ----
+    async function loadSavedAddresses() {
+      if (!customerToken) return;
+      try {
+        const res = await fetch('/addresses', { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        const addrs = data.addresses || [];
+        if (!addrs.length) return;
+        const wrap = document.getElementById('savedAddressWrap');
+        const sel = document.getElementById('savedAddressSelect');
+        addrs.forEach(a => {
+          const opt = document.createElement('option');
+          opt.value = a.id;
+          opt.textContent = (a.label ? a.label + ' — ' : '') + a.full_address;
+          opt.dataset.addr = a.full_address;
+          opt.dataset.lat = a.lat ?? '';
+          opt.dataset.lng = a.lng ?? '';
+          opt.dataset.phone = a.phone || '';
+          sel.appendChild(opt);
+        });
+        wrap.style.display = 'block';
+      } catch (_) {}
+    }
+
+    function onSavedAddressSelect() {
+      const sel = document.getElementById('savedAddressSelect');
+      const opt = sel.options[sel.selectedIndex];
+      if (!opt.value) return;
+      document.getElementById('address').value = opt.dataset.addr || '';
+      if (opt.dataset.lat) document.getElementById('lat').value = opt.dataset.lat;
+      if (opt.dataset.lng) document.getElementById('lng').value = opt.dataset.lng;
+      if (opt.dataset.phone && !document.getElementById('phone').value) {
+        document.getElementById('phone').value = opt.dataset.phone;
+      }
     }
 
     // ---- Current Location ----
@@ -200,15 +310,11 @@
           const lng = pos.coords.longitude;
           document.getElementById('lat').value = lat.toFixed(6);
           document.getElementById('lng').value = lng.toFixed(6);
-          // Try reverse geocoding to fill address
           try {
             const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
             const j = await r.json();
-            if (j && j.display_name) {
-              document.getElementById('address').value = j.display_name;
-            }
+            if (j && j.display_name) document.getElementById('address').value = j.display_name;
           } catch (e) {
-            // fallback if geocoding blocked
             if (!document.getElementById('address').value) {
               document.getElementById('address').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
             }
@@ -224,28 +330,22 @@
       document.getElementById('mapModal').classList.add('show');
       const curLat = parseFloat(document.getElementById('lat').value) || 13.4549;
       const curLng = parseFloat(document.getElementById('lng').value) || -16.5790;
-
       if (!pickMap) {
         pickMap = L.map('pickMap').setView([curLat, curLng], 13);
         L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(pickMap);
-
         pickMap.on('click', (e) => {
           const { lat, lng } = e.latlng;
           pickedLatLng = { lat, lng };
           if (pickMarker) pickMarker.setLatLng([lat, lng]);
-          else {
-            pickMarker = L.marker([lat, lng]).addTo(pickMap);
-          }
+          else pickMarker = L.marker([lat, lng]).addTo(pickMap);
           document.getElementById('pickedCoords').textContent = `Picked: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
         });
       }
       setTimeout(() => pickMap.invalidateSize(), 50);
     }
-
     function closeMapPicker() {
       document.getElementById('mapModal').classList.remove('show');
     }
-
     async function confirmMapPick() {
       if (!pickedLatLng) { alert('Tap on the map first to drop a pin.'); return; }
       const { lat, lng } = pickedLatLng;
@@ -255,25 +355,25 @@
       try {
         const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
         const j = await r.json();
-        if (j && j.display_name) {
-          document.getElementById('address').value = j.display_name;
-        } else {
-          document.getElementById('address').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
-        }
+        if (j && j.display_name) document.getElementById('address').value = j.display_name;
+        else document.getElementById('address').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
       } catch (e) {
         document.getElementById('address').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
       }
     }
 
+    // ---- Place order ----
     async function placeOrder() {
       const msg = document.getElementById('msg');
       msg.className = 'msg';
       msg.textContent = '';
-      const cart = getCart();
-      if (!cart.length) { msg.className = 'msg error'; msg.textContent = 'Your cart is empty.'; return; }
       const phone = document.getElementById('phone').value.trim();
       const address = document.getElementById('address').value.trim();
-      if (!phone || !address) { msg.className = 'msg error'; msg.textContent = 'Phone number and delivery address are required.'; return; }
+      if (!phone || !address) {
+        msg.className = 'msg error';
+        msg.textContent = 'Phone number and delivery address are required.';
+        return;
+      }
 
       const btn = document.getElementById('placeBtn');
       btn.disabled = true;
@@ -282,31 +382,28 @@
       try {
         const latVal = document.getElementById('lat').value;
         const lngVal = document.getElementById('lng').value;
-        const res = await fetch('/orders/web-checkout', {
+        const idemKey = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+
+        const body = {
+          delivery_address: address,
+          delivery_lat: latVal ? parseFloat(latVal) : null,
+          delivery_lng: lngVal ? parseFloat(lngVal) : null,
+          customer_phone: phone,
+          notes: document.getElementById('notes').value.trim(),
+        };
+        const savedSel = document.getElementById('savedAddressSelect');
+        if (savedSel && savedSel.value) body.delivery_address_id = Number(savedSel.value);
+
+        const res = await fetch('/checkout', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            vendorSlug: cart[0].vendorSlug,
-            customerPhone: phone,
-            deliveryAddress: address,
-            deliveryLat: latVal ? parseFloat(latVal) : null,
-            deliveryLng: lngVal ? parseFloat(lngVal) : null,
-            notes: document.getElementById('notes').value.trim(),
-            items: cart.map(i => ({ productId: i.productId, quantity: i.quantity })),
-          }),
+          headers: { ...authHeaders(), 'Idempotency-Key': idemKey },
+          credentials: 'include',
+          body: JSON.stringify(body),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Order failed');
+        if (!res.ok) throw new Error(data.error || ('Checkout failed (' + res.status + ')'));
 
-        localStorage.removeItem('yegg_cart');
-        msg.innerHTML = `
-          <div class="success-box">
-            <strong>Order Placed!</strong>
-            <div style="margin-top:4px;font-size:13px;">Order #: <code>${data.orderNumber}</code></div>
-            <div style="margin-top:4px;font-size:13px;">Total: <strong>${Number(data.total).toFixed(2)} GMD</strong></div>
-            <a href="${data.trackUrl}" target="_blank">Open Live Map Tracking →</a>
-          </div>
-        `;
+        renderSuccess(data, res.headers.get('Idempotent-Replayed') === 'true');
         document.getElementById('cartItems').innerHTML = '<p style="color:#64748b;font-size:14px;">Order submitted.</p>';
         document.getElementById('totalRow').style.display = 'none';
         btn.textContent = 'Order Placed ✓';
@@ -318,7 +415,41 @@
       }
     }
 
-    renderCart();
+    function renderSuccess(data, replayed) {
+      const msg = document.getElementById('msg');
+      const vendorOrdersHtml = (data.vendor_orders || []).map(vo => {
+        const link = '/track-map.html?order=' + encodeURIComponent(vo.order_number);
+        return `
+          <div class="vendor-order">
+            <strong>${vo.vendor_name}</strong> — Order # <code>${vo.order_number}</code><br/>
+            Subtotal: ${money(vo.subtotal_minor)}
+            <div style="margin-top:6px;"><a href="${link}" target="_blank" style="color:#2563eb;font-weight:700;">Track this order →</a></div>
+          </div>
+        `;
+      }).join('');
+
+      msg.innerHTML = `
+        <div class="success-box">
+          <strong>Order Placed!</strong>${replayed ? ' <span style="color:#64748b;font-size:12px;">(replayed)</span>' : ''}
+          <div style="margin-top:6px;font-size:13px;">Order Group #: <code>${data.order_group_number}</code></div>
+          <div style="margin-top:4px;font-size:13px;">Total: <strong>${money(data.total_minor)}</strong></div>
+          ${data.delivery_fee_minor ? `<div style="font-size:12px;color:#64748b;">incl. delivery fee ${money(data.delivery_fee_minor)}</div>` : ''}
+
+          <div class="otp-panel">
+            <div class="label">Delivery OTP — read this to the rider</div>
+            <div class="code">${data.delivery_otp}</div>
+            <div class="hint">Do NOT share this code until the rider arrives at your door.</div>
+          </div>
+
+          ${vendorOrdersHtml}
+        </div>
+      `;
+    }
+
+    // ---- Init ----
+    loadCart();
+    checkLegacyCart();
+    loadSavedAddresses();
   </script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+// src/routes/track.js
 const express = require('express');
 const { z } = require('zod');
 const pool = require('../db/pool');
@@ -15,15 +16,49 @@ const trackQuerySchema = z.object({
   sig: z.string().length(32),
 });
 
-// Admin: list latest orders with rider info and status
+// Admin: list latest orders with rider info and status.
+// Unions legacy `orders` (not yet migrated) + new-model `vendor_orders` (Phase B+).
 router.get('/list-orders', async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT order_number, status, pickup_address, delivery_address,
-              customer_phone, rider_id, rider_name, rider_lat, rider_lng, created_at
-       FROM orders
+      `WITH combined AS (
+         -- Legacy orders not yet migrated into vendor_orders
+         SELECT o.order_number,
+                o.status,
+                o.pickup_address,
+                o.delivery_address,
+                o.customer_phone,
+                o.rider_id,
+                o.rider_name,
+                o.rider_lat,
+                o.rider_lng,
+                o.created_at,
+                o.assignment_status,
+                'legacy'::text AS source
+         FROM orders o
+         WHERE o.legacy_migrated = FALSE
+
+         UNION ALL
+
+         -- New model (Phase B+) — one row per vendor_order
+         SELECT vo.order_number,
+                COALESCE(vo.dispatch_status, 'unassigned') AS status,
+                og.pickup_address,
+                og.delivery_address,
+                og.customer_phone,
+                vo.rider_id,
+                vo.rider_name,
+                vo.rider_lat,
+                vo.rider_lng,
+                vo.created_at,
+                vo.assignment_status,
+                'new'::text AS source
+         FROM vendor_orders vo
+         JOIN order_groups og ON og.id = vo.order_group_id
+       )
+       SELECT * FROM combined
        ORDER BY created_at DESC
-       LIMIT 25`
+       LIMIT 50`
     );
     res.json({ orders: result.rows });
   } catch (err) {
@@ -42,6 +77,7 @@ router.get('/sign/:orderNumber', requireAdmin, (req, res) => {
 });
 
 // GET /track/:orderNumber?sig=<32-char>
+// Tries new model first, falls back to legacy orders.
 router.get('/:orderNumber', async (req, res) => {
   const { orderNumber } = req.params;
   const parsed = trackQuerySchema.safeParse(req.query);
@@ -54,34 +90,88 @@ router.get('/:orderNumber', async (req, res) => {
     return res.status(403).json({ error: 'Invalid tracking signature' });
   }
 
-  const order = await getOrderByNumber(orderNumber);
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found' });
+  try {
+    // ---- Try new-model vendor_orders first ----
+    const { rows: newRows } = await pool.query(
+      `SELECT vo.*,
+              og.pickup_address, og.delivery_address,
+              og.pickup_lat, og.pickup_lng,
+              og.delivery_lat, og.delivery_lng,
+              og.customer_phone, og.order_group_number
+       FROM vendor_orders vo
+       JOIN order_groups og ON og.id = vo.order_group_id
+       WHERE vo.order_number = $1`,
+      [orderNumber]
+    );
+
+    if (newRows[0]) {
+      const vo = newRows[0];
+      const { rows: items } = await pool.query(
+        `SELECT product_name, quantity, unit_price_minor, line_total_minor
+         FROM order_items WHERE vendor_order_id = $1`,
+        [vo.id]
+      );
+      return res.json({
+        orderNumber: vo.order_number,
+        status: vo.dispatch_status,
+        pickupAddress: vo.pickup_address,
+        deliveryAddress: vo.delivery_address,
+        pickupLat: vo.pickup_lat,
+        pickupLng: vo.pickup_lng,
+        deliveryLat: vo.delivery_lat,
+        deliveryLng: vo.delivery_lng,
+        riderLat: vo.rider_lat,
+        riderLng: vo.rider_lng,
+        riderName: vo.rider_name,
+        riderPhone: vo.rider_phone,
+        createdAt: vo.created_at,
+        source: 'new',
+        vendor_status: vo.vendor_status,
+        dispatch_status: vo.dispatch_status,
+        items: items.map((i) => ({
+          name: i.product_name,
+          quantity: i.quantity,
+          unitPriceMinor: i.unit_price_minor,
+          lineTotalMinor: i.line_total_minor,
+        })),
+        events: [],
+      });
+    }
+
+    // ---- Fallback to legacy orders ----
+    const order = await getOrderByNumber(orderNumber);
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const events = await getTrackingEvents(orderNumber);
+
+    res.json({
+      orderNumber: order.order_number,
+      status: order.status,
+      pickupAddress: order.pickup_address,
+      deliveryAddress: order.delivery_address,
+      pickupLat: order.pickup_lat,
+      pickupLng: order.pickup_lng,
+      deliveryLat: order.delivery_lat,
+      deliveryLng: order.delivery_lng,
+      riderLat: order.rider_lat,
+      riderLng: order.rider_lng,
+      riderName: order.rider_name,
+      riderPhone: order.rider_phone,
+      createdAt: order.created_at,
+      source: 'legacy',
+      events: events.map((e) => ({
+        status: e.status,
+        location: e.location,
+        note: e.note,
+        time: e.created_at,
+      })),
+    });
+  } catch (err) {
+    console.error('Track get error:', err.message);
+    res.status(500).json({ error: 'Could not load tracking' });
   }
-
-  const events = await getTrackingEvents(orderNumber);
-
-  res.json({
-    orderNumber: order.order_number,
-    status: order.status,
-    pickupAddress: order.pickup_address,
-    deliveryAddress: order.delivery_address,
-    pickupLat: order.pickup_lat,
-    pickupLng: order.pickup_lng,
-    deliveryLat: order.delivery_lat,
-    deliveryLng: order.delivery_lng,
-    riderLat: order.rider_lat,
-    riderLng: order.rider_lng,
-    riderName: order.rider_name,
-    riderPhone: order.rider_phone,
-    createdAt: order.created_at,
-    events: events.map((e) => ({
-      status: e.status,
-      location: e.location,
-      note: e.note,
-      time: e.created_at,
-    })),
-  });
 });
 
 module.exports = router;

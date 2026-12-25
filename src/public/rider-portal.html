@@ -12,19 +12,28 @@
     .top h1 { font-size: 19px; }
     .card { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
     .order-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .order-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .order-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
     .status { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
-    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-pending, .status-unassigned { background: #fef3c7; color: #92400e; }
+    .status-assigned { background: #e0e7ff; color: #3730a3; }
+    .status-accepted { background: #dbeafe; color: #1e40af; }
     .status-picked_up { background: #dbeafe; color: #1e40af; }
     .status-in_transit { background: #cffafe; color: #155e75; }
     .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
     .status-delivered { background: #dcfce7; color: #166534; }
+    .status-rejected { background: #fee2e2; color: #991b1b; }
     .addr { font-size: 13px; margin: 4px 0; }
     .btn { width: 100%; padding: 11px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; margin-top: 8px; background: #0f172a; color: #fff; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn.blue { background: #2563eb; }
     .btn.green { background: #16a34a; }
     .btn.secondary { background: #e2e8f0; color: #0f172a; }
     .live-box { font-size: 12px; background: #f0fdf4; border: 1px solid #86efac; padding: 8px 10px; border-radius: 8px; margin-top: 8px; color: #166534; }
+    .otp-box { display: flex; gap: 8px; margin-top: 8px; }
+    .otp-box input { flex: 1; padding: 11px; border: 2px solid #cbd5e1; border-radius: 8px; font-size: 20px; text-align: center; font-weight: 800; letter-spacing: 6px; font-family: ui-monospace, monospace; }
+    .otp-box input:focus { outline: none; border-color: #16a34a; }
+    .otp-box button { width: auto; padding: 11px 20px; margin: 0; }
+    .hint { font-size: 12px; color: #64748b; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -52,12 +61,23 @@
     function authHeaders() {
       return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
     }
-
     function logout() {
       localStorage.removeItem('yegg_rider_token');
       localStorage.removeItem('yegg_rider');
       window.location.href = '/rider-login.html';
     }
+
+    // ---- Order status flow (mirrors DISPATCH_STATUS_TRANSITIONS) ----
+    // For orders, the API returns `status` as either dispatch_status (new model) or legacy status.
+    // Next action per current status:
+    const NEXT_ACTION = {
+      assigned:         { label: '✅ Accept assignment', kind: 'accept' },
+      accepted:         { label: '📥 Verify pickup OTP', kind: 'pickup_otp' },
+      picked_up:        { label: '🚚 In Transit', kind: 'status', next: 'in_transit' },
+      in_transit:       { label: '📦 Out for Delivery', kind: 'status', next: 'out_for_delivery' },
+      out_for_delivery: { label: '🏁 Mark Delivered', kind: 'status', next: 'delivered' },
+      pending:          { label: '✅ Accept assignment', kind: 'accept' },
+    };
 
     async function loadOrders() {
       const el = document.getElementById('orders');
@@ -69,46 +89,123 @@
         el.innerHTML = '<p style="font-size:13px;color:#64748b;">No deliveries assigned yet.</p>';
         return;
       }
-      el.innerHTML = orders.map(o => `
+      el.innerHTML = orders.map(o => renderOrder(o)).join('');
+    }
+
+    function renderOrder(o) {
+      const status = o.status || 'pending';
+      const assignment = o.assignment_status || '';
+      const isRejected = assignment === 'rejected' || status === 'rejected';
+      const isDelivered = status === 'delivered';
+      const next = NEXT_ACTION[status];
+
+      let actionHtml = '';
+      if (!isDelivered && !isRejected && next) {
+        if (next.kind === 'accept') {
+          actionHtml = `
+            <button class="btn blue" onclick="acceptAssignment('${o.order_number}', this)">${next.label}</button>
+          `;
+        } else if (next.kind === 'pickup_otp') {
+          actionHtml = `
+            <div class="hint">Ask the vendor for the 4-digit pickup code and enter it below.</div>
+            <div class="otp-box">
+              <input id="otp-${o.order_number}" type="text" inputmode="numeric" maxlength="4" placeholder="0000" />
+              <button class="btn green" onclick="verifyPickupOtp('${o.order_number}', this)">Verify</button>
+            </div>
+          `;
+        } else if (next.kind === 'status') {
+          actionHtml = `
+            <button class="btn ${next.next === 'delivered' ? 'green' : ''}" onclick="setStatus('${o.order_number}', '${next.next}', this)">${next.label}</button>
+          `;
+        }
+      }
+
+      return `
         <div class="order-card">
           <div class="order-header">
             <strong style="font-size:14px;">${o.order_number}</strong>
-            <span class="status status-${o.status}">${o.status.replace(/_/g,' ')}</span>
+            <span class="status status-${status}">${status.replace(/_/g,' ')}</span>
           </div>
-          <div class="addr"><strong>Pickup:</strong> ${o.pickup_address}</div>
-          <div class="addr"><strong>Deliver to:</strong> ${o.delivery_address}</div>
-          <div class="addr"><strong>Buyer:</strong> ${o.customer_phone}</div>
-          ${o.status !== 'delivered' ? `
-            <button class="btn blue" onclick="pickUp('${o.order_number}')">✅ Picked Up Item & Start Live Tracking</button>
-            <button class="btn" onclick="setStatus('${o.order_number}','in_transit')">🚚 In Transit</button>
-            <button class="btn" onclick="setStatus('${o.order_number}','out_for_delivery')">📦 Out for Delivery</button>
-            <button class="btn green" onclick="setStatus('${o.order_number}','delivered')">🏁 Mark Delivered</button>
-          ` : `<div class="live-box">Delivered ✓</div>`}
+          <div class="addr"><strong>Pickup:</strong> ${o.pickup_address || '-'}</div>
+          <div class="addr"><strong>Deliver to:</strong> ${o.delivery_address || '-'}</div>
+          <div class="addr"><strong>Buyer:</strong> ${o.customer_phone || '-'}</div>
+          ${actionHtml}
+          ${isDelivered ? `<div class="live-box">Delivered ✓</div>` : ''}
+          ${isRejected ? `<div class="live-box" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;">Assignment rejected</div>` : ''}
           <div class="live-box" id="gps-${o.order_number}"></div>
         </div>
-      `).join('');
+      `;
     }
 
-    async function pickUp(orderNumber) {
-      await setStatus(orderNumber, 'picked_up');
-      startGps(orderNumber);
+    async function acceptAssignment(orderNumber, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/assignment`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ decision: 'accepted' }),
+        });
+        const data = await res.json();
+        if (res.status === 409) { alert('Cannot accept: ' + (data.error || 'invalid transition')); return; }
+        if (!res.ok) { alert(data.error || 'Could not accept'); return; }
+        loadOrders();
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
-    async function setStatus(orderNumber, status) {
-      const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/status`, {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ status, note: 'Updated by rider' }),
-      });
-      if (!res.ok) { alert('Could not update status'); return; }
-      if (status === 'delivered') stopGps();
-      loadOrders();
+    async function verifyPickupOtp(orderNumber, btn) {
+      const input = document.getElementById('otp-' + orderNumber);
+      const otp = (input.value || '').trim();
+      if (!/^\d{4}$/.test(otp)) { alert('Enter the 4-digit pickup code'); return; }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/pickup-otp`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ otp }),
+        });
+        const data = await res.json();
+        if (res.status === 409) { alert(data.error || 'Not ready to pick up yet'); return; }
+        if (res.status === 403) { alert('Incorrect pickup code'); return; }
+        if (!res.ok) { alert(data.error || 'Could not verify'); return; }
+        startGps(orderNumber);
+        loadOrders();
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function setStatus(orderNumber, status, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/status`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ status, note: 'Updated by rider' }),
+        });
+        const data = await res.json();
+        if (res.status === 409) { alert(data.error || 'Invalid step'); return; }
+        if (!res.ok) { alert(data.error || 'Could not update status'); return; }
+        if (status === 'delivered') stopGps();
+        if (status === 'picked_up') startGps(orderNumber);
+        loadOrders();
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function startGps(orderNumber) {
       stopGps();
       if (!navigator.geolocation) {
-        document.getElementById('gps-' + orderNumber).textContent = 'GPS not supported on this device.';
+        const box = document.getElementById('gps-' + orderNumber);
+        if (box) box.textContent = 'GPS not supported on this device.';
         return;
       }
       watchId = navigator.geolocation.watchPosition(
@@ -129,7 +226,6 @@
         { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 }
       );
     }
-
     function stopGps() {
       if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
@@ -138,6 +234,7 @@
     }
 
     loadOrders();
+    setInterval(loadOrders, 20000);
   </script>
 </body>
 </html>

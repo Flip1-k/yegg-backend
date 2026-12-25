@@ -29,183 +29,37 @@
       padding: 28px 16px 42px;
     }
     .container { max-width: 960px; margin: 0 auto; }
-    .nav {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 22px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 20px;
-      letter-spacing: -0.5px;
-    }
-    .brand-dot {
-      width: 34px; height: 34px;
-      border-radius: 10px;
-      background: #f59e0b;
-      color: #0f172a;
-      display: grid; place-items: center;
-      font-weight: 900; font-size: 18px;
-    }
-    .nav-links { display: flex; gap: 10px; align-items: center; }
-    .nav-btn {
-      text-decoration: none;
-      color: #fff;
-      background: rgba(255,255,255,0.12);
-      padding: 8px 14px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 600;
-      transition: background 0.2s;
-    }
+    .nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -0.5px; }
+    .brand-dot { width: 34px; height: 34px; border-radius: 10px; background: #f59e0b; color: #0f172a; display: grid; place-items: center; font-weight: 900; font-size: 18px; }
+    .nav-links { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .nav-btn { text-decoration: none; color: #fff; background: rgba(255,255,255,0.12); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; transition: background 0.2s; }
     .nav-btn:hover { background: rgba(255,255,255,0.22); }
     .nav-btn.accent { background: #f59e0b; color: #0f172a; }
-    .hero h1 {
-      font-size: 28px;
-      font-weight: 800;
-      line-height: 1.15;
-      margin-bottom: 8px;
-    }
-    .hero p {
-      font-size: 14px;
-      color: #cbd5e1;
-      margin-bottom: 18px;
-    }
-    .search-bar {
-      display: flex;
-      align-items: center;
-      background: #fff;
-      border-radius: 12px;
-      padding: 6px 14px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
-    }
-    .search-bar input {
-      border: none;
-      outline: none;
-      width: 100%;
-      padding: 10px 8px;
-      font-size: 15px;
-      color: var(--text);
-    }
-    .main {
-      max-width: 960px;
-      margin: -24px auto 0;
-      padding: 0 16px;
-    }
-    .section-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin: 22px 0 12px;
-    }
+    .hero h1 { font-size: 28px; font-weight: 800; line-height: 1.15; margin-bottom: 8px; }
+    .hero p { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
+    .search-bar { display: flex; align-items: center; background: #fff; border-radius: 12px; padding: 6px 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); }
+    .search-bar input { border: none; outline: none; width: 100%; padding: 10px 8px; font-size: 15px; color: var(--text); }
+    .main { max-width: 960px; margin: -24px auto 0; padding: 0 16px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px; }
     .section-head h2 { font-size: 17px; font-weight: 800; }
     .section-head span { font-size: 13px; color: var(--muted); }
-    .vendor-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 16px;
-    }
-    .vendor-card {
-      background: var(--surface);
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      overflow: hidden;
-      text-decoration: none;
-      color: inherit;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-      transition: transform 0.15s, box-shadow 0.15s;
-      display: flex;
-      flex-direction: column;
-    }
-    .vendor-card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1);
-    }
-    .vendor-banner {
-      height: 88px;
-      background: linear-gradient(135deg, #1e293b, #2563eb);
-      display: flex;
-      align-items: flex-end;
-      padding: 12px;
-    }
-    .vendor-avatar {
-      width: 48px; height: 48px;
-      border-radius: 12px;
-      background: #f59e0b;
-      color: #0f172a;
-      display: grid; place-items: center;
-      font-weight: 800; font-size: 20px;
-      border: 3px solid #fff;
-    }
+    .vendor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .vendor-card { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; text-decoration: none; color: inherit; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); transition: transform 0.15s, box-shadow 0.15s; display: flex; flex-direction: column; }
+    .vendor-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1); }
+    .vendor-banner { height: 88px; background: linear-gradient(135deg, #1e293b, #2563eb); display: flex; align-items: flex-end; padding: 12px; }
+    .vendor-avatar { width: 48px; height: 48px; border-radius: 12px; background: #f59e0b; color: #0f172a; display: grid; place-items: center; font-weight: 800; font-size: 20px; border: 3px solid #fff; }
     .vendor-body { padding: 14px 16px 16px; flex: 1; display: flex; flex-direction: column; }
-    .vendor-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 6px;
-    }
+    .vendor-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
     .vendor-name { font-size: 17px; font-weight: 800; }
-    .status-pill {
-      font-size: 11px;
-      font-weight: 700;
-      background: #dcfce7;
-      color: #166534;
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-    .vendor-meta {
-      font-size: 13px;
-      color: var(--muted);
-      margin-top: 3px;
-    }
-    .vendor-footer {
-      margin-top: 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--primary-accent);
-    }
-    .sticky-cart {
-      position: fixed;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: calc(100% - 32px);
-      max-width: 560px;
-      background: #0f172a;
-      color: #fff;
-      padding: 14px 18px;
-      border-radius: 14px;
-      display: none;
-      justify-content: space-between;
-      align-items: center;
-      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.35);
-      z-index: 50;
-      text-decoration: none;
-    }
+    .status-pill { font-size: 11px; font-weight: 700; background: #dcfce7; color: #166534; padding: 3px 9px; border-radius: 999px; }
+    .status-pill.closed { background: #f1f5f9; color: #64748b; }
+    .vendor-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .vendor-footer { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: var(--primary-accent); }
+    .sticky-cart { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 560px; background: #0f172a; color: #fff; padding: 14px 18px; border-radius: 14px; display: none; justify-content: space-between; align-items: center; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.35); z-index: 50; text-decoration: none; }
     .sticky-cart.show { display: flex; }
-    .sticky-cart .badge-count {
-      background: #f59e0b;
-      color: #0f172a;
-      font-weight: 800;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 13px;
-    }
-    .empty {
-      background: #fff;
-      border: 1px dashed var(--border);
-      border-radius: var(--radius);
-      padding: 40px 20px;
-      text-align: center;
-      color: var(--muted);
-    }
+    .sticky-cart .badge-count { background: #f59e0b; color: #0f172a; font-weight: 800; padding: 3px 10px; border-radius: 999px; font-size: 13px; }
+    .empty { background: #fff; border: 1px dashed var(--border); border-radius: var(--radius); padding: 40px 20px; text-align: center; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -217,6 +71,7 @@
           <span>Yegg Delivery</span>
         </div>
         <div class="nav-links">
+          <a href="/customer-login.html" id="accountLink" class="nav-btn">Sign in</a>
           <a href="/vendor.html" class="nav-btn">Vendor Portal</a>
           <a href="/checkout.html" class="nav-btn accent">Cart (<span id="cartCount">0</span>)</a>
         </div>
@@ -246,18 +101,38 @@
   <script>
     let allVendors = [];
 
-    function getCart() {
-      return JSON.parse(localStorage.getItem('yegg_cart') || '[]');
-    }
+    // Update account link based on login state
+    (function updateAccountLink() {
+      const token = localStorage.getItem('yegg_customer_token');
+      const userStr = localStorage.getItem('yegg_customer_user');
+      const link = document.getElementById('accountLink');
+      if (token && userStr) {
+        try {
+          const u = JSON.parse(userStr);
+          link.textContent = (u.full_name || 'Account') + ' · Sign out';
+          link.href = '#';
+          link.onclick = (e) => {
+            e.preventDefault();
+            localStorage.removeItem('yegg_customer_token');
+            localStorage.removeItem('yegg_customer_user');
+            location.reload();
+          };
+        } catch (_) {}
+      }
+    })();
 
-    function updateCartUI() {
-      const cart = getCart();
-      const count = cart.reduce((s, i) => s + i.quantity, 0);
-      document.getElementById('cartCount').textContent = count;
-      document.getElementById('stickyCount').textContent = count + ' items';
-      const sticky = document.getElementById('stickyCart');
-      if (count > 0) sticky.classList.add('show');
-      else sticky.classList.remove('show');
+    async function loadCart() {
+      try {
+        const res = await fetch('/cart', { credentials: 'include' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const count = (data.items || []).reduce((s, i) => s + i.quantity, 0);
+        document.getElementById('cartCount').textContent = count;
+        document.getElementById('stickyCount').textContent = count + ' items';
+        const sticky = document.getElementById('stickyCart');
+        if (count > 0) sticky.classList.add('show');
+        else sticky.classList.remove('show');
+      } catch (_) {}
     }
 
     function renderVendors(vendors) {
@@ -267,25 +142,28 @@
         el.innerHTML = '<div class="empty" style="grid-column:1/-1;">No matching shops found.</div>';
         return;
       }
-      el.innerHTML = vendors.map(v => `
-        <a class="vendor-card" href="/shop.html?vendor=${encodeURIComponent(v.slug)}">
-          <div class="vendor-banner">
-            <div class="vendor-avatar">${(v.name || 'Y')[0].toUpperCase()}</div>
-          </div>
-          <div class="vendor-body">
-            <div class="vendor-top">
-              <span class="vendor-name">${v.name}</span>
-              <span class="status-pill">OPEN</span>
+      el.innerHTML = vendors.map(v => {
+        const isOpen = v.is_open !== false;
+        return `
+          <a class="vendor-card" href="/shop.html?vendor=${encodeURIComponent(v.slug)}">
+            <div class="vendor-banner">
+              <div class="vendor-avatar">${(v.name || 'Y')[0].toUpperCase()}</div>
             </div>
-            <div class="vendor-meta">📍 ${v.address || 'The Gambia'}</div>
-            <div class="vendor-meta">💬 ${v.whatsapp || v.phone || 'WhatsApp available'}</div>
-            <div class="vendor-footer">
-              <span>Browse menu</span>
-              <span>→</span>
+            <div class="vendor-body">
+              <div class="vendor-top">
+                <span class="vendor-name">${v.name}</span>
+                <span class="status-pill ${isOpen ? '' : 'closed'}">${isOpen ? 'OPEN' : 'CLOSED'}</span>
+              </div>
+              <div class="vendor-meta">📍 ${v.address || 'The Gambia'}</div>
+              <div class="vendor-meta">💬 ${v.whatsapp || v.phone || 'WhatsApp available'}</div>
+              <div class="vendor-footer">
+                <span>Browse menu</span>
+                <span>→</span>
+              </div>
             </div>
-          </div>
-        </a>
-      `).join('');
+          </a>
+        `;
+      }).join('');
     }
 
     function filterVendors() {
@@ -299,7 +177,7 @@
     }
 
     async function loadVendors() {
-      updateCartUI();
+      await loadCart();
       try {
         const res = await fetch('/vendor/public/list');
         const data = await res.json();
