@@ -1,6 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const pool = require('../db/pool');
+const { requireAdmin } = require('../middleware/requireAdmin');
 const {
   verifyTrackingToken,
   signTrackingToken,
@@ -32,12 +33,7 @@ router.get('/list-orders', async (req, res) => {
 });
 
 // Admin: generate signed tracking URL for WhatsApp sharing
-router.get('/sign/:orderNumber', (req, res) => {
-  const key = req.get('X-Admin-Key') || req.query.key;
-  const adminKey = process.env.ADMIN_KEY || 'yegg_admin_2026';
-  if (!key || key !== adminKey) {
-    return res.status(403).json({ error: 'Admin key required' });
-  }
+router.get('/sign/:orderNumber', requireAdmin, (req, res) => {
   const { orderNumber } = req.params;
   const sig = signTrackingToken(orderNumber);
   const baseUrl = process.env.BASE_URL || 'https://yegg-backend-production.up.railway.app';

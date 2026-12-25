@@ -5,20 +5,12 @@ const { z } = require('zod');
 const pool = require('../db/pool');
 const { jwtSecret } = require('../config/env');
 const { requireRiderAuth } = require('../middleware/riderAuth');
+const { requireAdmin } = require('../middleware/requireAdmin');
 const { addTrackingEvent } = require('../services/orderService');
 const { getIO } = require('../socket');
 const { normalizePhone } = require('../services/authService');
 
 const router = express.Router();
-
-function requireAdminKey(req, res, next) {
-  const key = req.get('X-Admin-Key') || req.query.key;
-  const adminKey = process.env.ADMIN_KEY || 'yegg_admin_2026';
-  if (!key || key !== adminKey) {
-    return res.status(403).json({ error: 'Admin key required' });
-  }
-  next();
-}
 
 // ADMIN: create rider
 const createRiderSchema = z.object({
@@ -27,7 +19,7 @@ const createRiderSchema = z.object({
   pin: z.string().min(4).max(10),
 });
 
-router.post('/admin/create', requireAdminKey, async (req, res) => {
+router.post('/admin/create', requireAdmin, async (req, res) => {
   try {
     const parsed = createRiderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid rider data', details: parsed.error.issues });
@@ -62,7 +54,7 @@ router.post('/admin/create', requireAdminKey, async (req, res) => {
 });
 
 // ADMIN: list riders
-router.get('/admin/list', requireAdminKey, async (req, res) => {
+router.get('/admin/list', requireAdmin, async (req, res) => {
   const result = await pool.query(
     `SELECT id, name, phone, active, is_available, created_at FROM riders ORDER BY created_at DESC`
   );
@@ -70,7 +62,7 @@ router.get('/admin/list', requireAdminKey, async (req, res) => {
 });
 
 // ADMIN: assign order to rider
-router.post('/admin/assign', requireAdminKey, async (req, res) => {
+router.post('/admin/assign', requireAdmin, async (req, res) => {
   try {
     const { orderNumber, riderId } = req.body;
     if (!orderNumber || !riderId) return res.status(400).json({ error: 'orderNumber and riderId required' });

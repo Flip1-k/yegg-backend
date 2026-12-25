@@ -9,6 +9,7 @@
     body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 20px; color: #0f172a; }
     .wrap { max-width: 960px; margin: 0 auto; }
     .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     h1 { font-size: 20px; margin-bottom: 12px; }
     h2 { font-size: 16px; margin-bottom: 10px; }
     label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 4px; }
@@ -17,6 +18,7 @@
     .btn { padding: 9px 14px; border-radius: 8px; border: none; background: #0f172a; color: #fff; font-weight: 700; cursor: pointer; font-size: 13px; }
     .btn.secondary { background: #e2e8f0; color: #0f172a; }
     .btn.wa { background: #16a34a; color: #fff; }
+    .btn.danger { background: #dc2626; color: #fff; }
     .order-item { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
     .order-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .status { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
@@ -28,15 +30,24 @@
     .assign-row { display: flex; gap: 8px; align-items: center; }
     .msg { margin-top: 10px; font-size: 13px; color: #16a34a; }
     .error { color: #dc2626; }
+    .who { font-size: 12px; color: #64748b; }
+    #adminKeyCard.hidden { display: none; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>Yegg Admin Dispatch</h1>
+    <div class="topbar">
+      <h1>Yegg Admin Dispatch</h1>
+      <div>
+        <span class="who" id="whoami"></span>
+        <button class="btn danger" onclick="logout()">Log out</button>
+      </div>
+    </div>
 
-    <div class="card">
-      <h2>Admin Key</h2>
+    <div class="card" id="adminKeyCard">
+      <h2>Admin Key (legacy fallback)</h2>
       <input id="adminKey" value="yegg_admin_2026" onchange="saveKey()" />
+      <p class="who" style="margin-top:8px;">Prefer <a href="/admin-login.html">signing in with phone + password</a>. This key input is only used until you sign in.</p>
     </div>
 
     <div class="card">
@@ -64,6 +75,70 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
+    // ---------- Auth helpers (dual: JWT preferred, key fallback) ----------
+    let adminKey = localStorage.getItem('yegg_admin_key') || 'yegg_admin_2026';
+    const keyInput = document.getElementById('adminKey');
+    if (keyInput) keyInput.value = adminKey;
+
+    function adminHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      const token = localStorage.getItem('admin_token');
+      if (token) {
+        h['Authorization'] = 'Bearer ' + token;
+      } else if (adminKey) {
+        h['X-Admin-Key'] = adminKey;
+      }
+      return h;
+    }
+
+    function saveKey() {
+      adminKey = keyInput.value.trim();
+      localStorage.setItem('yegg_admin_key', adminKey);
+      loadRiders();
+      loadOrders();
+    }
+
+    function logout() {
+      localStorage.removeItem('admin_token');
+      localStorage.removeItem('admin_user');
+      location.href = '/admin-login.html';
+    }
+
+    // If a token is present, use it and hide the legacy key card
+    (async function initAuth() {
+      const token = localStorage.getItem('admin_token');
+      const userStr = localStorage.getItem('admin_user');
+      if (token) {
+        try {
+          const r = await fetch('/auth/me', { headers: { Authorization: 'Bearer ' + token } });
+          if (r.ok) {
+            const j = await r.json();
+            if (j && j.user && j.user.role === 'admin') {
+              document.getElementById('adminKeyCard').classList.add('hidden');
+              const u = j.user;
+              document.getElementById('whoami').textContent = `${u.full_name} (${u.phone}) `;
+              return;
+            }
+          }
+        } catch (_) {}
+        // token invalid/expired → clear
+        localStorage.removeItem('admin_token');
+        localStorage.removeItem('admin_user');
+      }
+
+      // No valid token → require key OR redirect to login
+      if (!adminKey) {
+        location.replace('/admin-login.html');
+      }
+      if (userStr) {
+        try {
+          const u = JSON.parse(userStr);
+          document.getElementById('whoami').textContent = `${u.full_name || 'Admin'} `;
+        } catch (_) {}
+      }
+    })();
+
+    // ---------- Socket.IO ----------
     const socket = io();
     socket.emit('join_admin');
 
@@ -78,25 +153,17 @@
       loadRiders();
     });
 
-    let adminKey = localStorage.getItem('yegg_admin_key') || 'yegg_admin_2026';
-    document.getElementById('adminKey').value = adminKey;
     let allRiders = [];
     let allOrders = [];
 
-    function saveKey() {
-      adminKey = document.getElementById('adminKey').value.trim();
-      localStorage.setItem('yegg_admin_key', adminKey);
-      loadRiders();
-      loadOrders();
-    }
-
+    // ---------- Actions ----------
     async function createRider() {
       const msg = document.getElementById('riderMsg');
       msg.className = 'msg'; msg.textContent = 'Creating...';
       try {
         const res = await fetch('/rider-auth/admin/create', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          headers: adminHeaders(),
           body: JSON.stringify({
             name: document.getElementById('rName').value.trim(),
             phone: document.getElementById('rPhone').value.trim(),
@@ -114,8 +181,8 @@
 
     async function loadRiders() {
       const el = document.getElementById('riderList');
-      const res = await fetch('/rider-auth/admin/list', { headers: { 'X-Admin-Key': adminKey } });
-      if (!res.ok) { el.textContent = 'Invalid admin key'; return; }
+      const res = await fetch('/rider-auth/admin/list', { headers: adminHeaders() });
+      if (!res.ok) { el.textContent = 'Unauthorized (bad token or admin key)'; return; }
       const data = await res.json();
       allRiders = data.riders || [];
       el.innerHTML = allRiders.map(r => `
@@ -176,7 +243,7 @@
       if (!riderId) { alert('Select a rider first'); return; }
       const res = await fetch('/rider-auth/admin/assign', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        headers: adminHeaders(),
         body: JSON.stringify({ orderNumber, riderId }),
       });
       const data = await res.json();
@@ -186,7 +253,7 @@
 
     async function getSignedTrackUrl(orderNumber) {
       const res = await fetch('/track/sign/' + encodeURIComponent(orderNumber), {
-        headers: { 'X-Admin-Key': adminKey },
+        headers: adminHeaders(),
       });
       if (!res.ok) throw new Error('Could not generate tracking link');
       const data = await res.json();

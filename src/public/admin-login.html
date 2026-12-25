@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yegg Admin — Login</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background:#0f1420; color:#e6ebf5; display:flex; align-items:center; justify-content:center;
+         min-height:100vh; }
+  .card { width:100%; max-width:380px; background:#151b2b; border:1px solid #222b40;
+          border-radius:14px; padding:28px; box-shadow:0 12px 32px rgba(0,0,0,.35); }
+  h1 { margin:0 0 4px; font-size:22px; }
+  p.sub { margin:0 0 22px; color:#9aa6bd; font-size:13px; }
+  label { display:block; font-size:13px; color:#9aa6bd; margin:14px 0 6px; }
+  input { width:100%; box-sizing:border-box; background:#0e1320; color:#e6ebf5;
+          border:1px solid #2a3348; border-radius:10px; padding:11px 12px; font-size:15px; }
+  input:focus { outline:none; border-color:#4a7dff; }
+  button { margin-top:20px; width:100%; background:#4a7dff; color:#fff; border:none;
+           border-radius:10px; padding:12px; font-size:15px; font-weight:600; cursor:pointer; }
+  button:hover { background:#3a68e6; }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .err { margin-top:14px; color:#ff7b7b; font-size:13px; min-height:18px; }
+  .ok  { margin-top:14px; color:#7bd88f; font-size:13px; }
+</style>
+</head>
+<body>
+  <form class="card" id="f">
+    <h1>Yegg Admin</h1>
+    <p class="sub">Sign in to Dispatch</p>
+
+    <label for="phone">Admin phone (E.164)</label>
+    <input id="phone" name="phone" autocomplete="username" placeholder="+2207000000" value="+2207000000">
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password">
+
+    <button id="btn" type="submit">Sign in</button>
+    <div class="err" id="err"></div>
+  </form>
+
+<script>
+  const f = document.getElementById('f');
+  const btn = document.getElementById('btn');
+  const errEl = document.getElementById('err');
+
+  // if already signed in, jump straight to dispatch
+  const existing = localStorage.getItem('admin_token');
+  if (existing) {
+    fetch('/auth/me', { headers: { Authorization: 'Bearer ' + existing } })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j && j.user && j.user.role === 'admin') location.replace('/dispatch.html'); })
+      .catch(() => {});
+  }
+
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errEl.textContent = '';
+    btn.disabled = true; btn.textContent = 'Signing in…';
+    try {
+      const phone = document.getElementById('phone').value.trim();
+      const password = document.getElementById('password').value;
+      const r = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, password, role: 'admin' }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        errEl.textContent = j.error || ('Login failed (' + r.status + ')');
+        return;
+      }
+      if (!j.token || !j.user || j.user.role !== 'admin') {
+        errEl.textContent = 'This account is not an admin.';
+        return;
+      }
+      localStorage.setItem('admin_token', j.token);
+      localStorage.setItem('admin_user', JSON.stringify(j.user));
+      location.replace('/dispatch.html');
+    } catch (err) {
+      errEl.textContent = 'Network error: ' + err.message;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Sign in';
+    }
+  });
+</script>
+</body>
+</html>
