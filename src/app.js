@@ -9,6 +9,8 @@ const riderRoutes = require('./routes/rider');
 const riderAuthRoutes = require('./routes/riderAuth');
 const vendorRoutes = require('./routes/vendor');
 const buyerOrderRoutes = require('./routes/buyerOrders');
+const authRoutes = require('./routes/auth');
+const pool = require('./db/pool');
 
 const app = express();
 
@@ -34,7 +36,28 @@ app.use(
   })
 );
 
+// Stricter limiter for auth endpoints (brute-force protection)
+const authLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  message: { error: 'Too many auth attempts, try again in a minute' },
+});
+
 app.set('trust proxy', 1);
+
+app.get('/health', (req, res) => {
+  res.json({ ok: true, service: 'yegg-backend', ts: new Date().toISOString() });
+});
+
+app.get('/ready', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    return res.json({ ok: true, db: 'up' });
+  } catch (e) {
+    return res.status(503).json({ ok: false, db: 'down' });
+  }
+});
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -42,6 +65,7 @@ app.get('/', (req, res) => {
   res.redirect('/store.html');
 });
 
+app.use('/auth', authLimiter, authRoutes);
 app.use('/admin-test', adminTestRoutes);
 app.use('/vendor', vendorRoutes);
 app.use('/orders', buyerOrderRoutes);

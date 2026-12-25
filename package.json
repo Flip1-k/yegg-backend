@@ -2,8 +2,12 @@
   "name": "yegg-delivery",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20 <21"
+  },
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_users.sql"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
