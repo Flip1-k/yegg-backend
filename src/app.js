@@ -10,6 +10,8 @@ const riderAuthRoutes = require('./routes/riderAuth');
 const vendorRoutes = require('./routes/vendor');
 const buyerOrderRoutes = require('./routes/buyerOrders');
 const authRoutes = require('./routes/auth');
+const cartRoutes = require('./routes/cart');
+const addressRoutes = require('./routes/addresses');
 const pool = require('./db/pool');
 
 const app = express();
@@ -66,6 +68,8 @@ app.get('/', (req, res) => {
 });
 
 app.use('/auth', authLimiter, authRoutes);
+app.use('/cart', cartRoutes);
+app.use('/addresses', addressRoutes);
 app.use('/admin-test', adminTestRoutes);
 app.use('/vendor', vendorRoutes);
 app.use('/orders', buyerOrderRoutes);
