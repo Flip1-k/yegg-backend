@@ -87,8 +87,15 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
          WHERE order_number = $3`,
         [rider.id, rider.name, orderNumber]
       );
-      await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `Assigned to rider ${rider.name}`);
     }
+
+    // Write tracking event unconditionally — tracking_events FK to orders dropped (migration 005)
+    await addTrackingEvent(
+      orderNumber,
+      (order && order.status) || 'pending',
+      (order && order.pickup_address) || '',
+      `Assigned to rider ${rider.name}`
+    );
 
     // Mirror vendor_orders (if present)
     if (vo) {
@@ -265,8 +272,14 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
           `UPDATE orders SET assignment_status = 'accepted', updated_at = NOW() WHERE order_number = $1`,
           [orderNumber]
         );
-        await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `${req.rider.name} accepted delivery`);
       }
+      // Tracking event unconditional — works for new-model-only orders too
+      await addTrackingEvent(
+        orderNumber,
+        (order && order.status) || 'pending',
+        (order && order.pickup_address) || '',
+        `${req.rider.name} accepted delivery`
+      );
       if (vo) {
         try {
           assertDispatchTransition(vo.dispatch_status, 'accepted');
@@ -285,8 +298,14 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
           `UPDATE orders SET rider_id = NULL, rider_name = NULL, assignment_status = 'rejected', updated_at = NOW() WHERE order_number = $1`,
           [orderNumber]
         );
-        await addTrackingEvent(orderNumber, order.status || 'pending', order.pickup_address, `${req.rider.name} rejected delivery — needs reassignment`);
       }
+      // Tracking event unconditional — works for new-model-only orders too
+      await addTrackingEvent(
+        orderNumber,
+        (order && order.status) || 'pending',
+        (order && order.pickup_address) || '',
+        `${req.rider.name} rejected delivery — needs reassignment`
+      );
       if (vo) {
         try {
           assertDispatchTransition(vo.dispatch_status, 'rejected');
@@ -385,8 +404,15 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
         `UPDATE orders SET status = $1, updated_at = NOW() WHERE order_number = $2`,
         [status, orderNumber]
       );
-      await addTrackingEvent(orderNumber, status, order.delivery_address || '', note || `Status updated to ${status}`);
     }
+
+    // Tracking event unconditional — works for new-model-only orders too
+    await addTrackingEvent(
+      orderNumber,
+      status,
+      (order && order.delivery_address) || '',
+      note || `Status updated to ${status}`
+    );
 
     const io = getIO();
     if (io) {
