@@ -111,6 +111,7 @@ router.get('/:orderNumber', async (req, res) => {
          FROM order_items WHERE vendor_order_id = $1`,
         [vo.id]
       );
+      const newEvents = await getTrackingEvents(orderNumber);
       return res.json({
         orderNumber: vo.order_number,
         status: vo.dispatch_status,
@@ -134,7 +135,12 @@ router.get('/:orderNumber', async (req, res) => {
           unitPriceMinor: i.unit_price_minor,
           lineTotalMinor: i.line_total_minor,
         })),
-        events: [],
+        events: newEvents.map((e) => ({
+          status: e.status,
+          location: e.location,
+          note: e.note,
+          time: e.created_at,
+        })),
       });
     }
 
