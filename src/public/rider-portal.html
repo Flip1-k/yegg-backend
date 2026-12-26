@@ -2,61 +2,276 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
   <title>Yegg — Rider Portal</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
   <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --line-strong: #cbd5e1;
+      --brand: #0f172a;
+      --accent: #f59e0b;
+      --accent-blue: #2563eb;
+      --ok: #16a34a;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #dc2626;
+      --bad-bg: #fee2e2;
+      --info: #1e40af;
+      --info-bg: #dbeafe;
+      --radius: 14px;
+      --shadow-sm: 0 1px 2px rgba(15,23,42,0.06);
+      --shadow: 0 4px 16px rgba(15,23,42,0.06);
+      --shadow-lg: 0 12px 32px rgba(15,23,42,0.12);
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 16px; color: #0f172a; }
-    .wrap { max-width: 600px; margin: 0 auto; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .top h1 { font-size: 19px; }
-    .card { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-    .order-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .order-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
-    .status { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
-    .status-pending, .status-unassigned { background: #fef3c7; color: #92400e; }
+    html, body { height: 100%; }
+    body {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 30px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+
+    /* ---------- Topbar ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
+      color: #fff;
+      padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      box-shadow: var(--shadow);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 9px; background: var(--accent);
+      color: #0f172a; font-weight: 900; font-size: 18px;
+      display: grid; place-items: center;
+    }
+    .brand-name { font-weight: 800; font-size: 15px; }
+    .brand-sub { font-size: 11px; color: #cbd5e1; }
+    .topbar-right { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+    .btn-sm {
+      background: rgba(255,255,255,0.14); color: #fff; border: none;
+      padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: rgba(255,255,255,0.24); }
+    .btn-sm.danger { background: rgba(220,38,38,0.85); }
+    .btn-sm.danger:hover { background: rgba(220,38,38,1); }
+
+    /* ---------- Availability bar ---------- */
+    .avail-bar {
+      background: var(--surface); border-radius: var(--radius); padding: 14px 16px;
+      margin-bottom: 14px; box-shadow: var(--shadow-sm); border: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .avail-title { font-weight: 800; font-size: 14px; }
+    .avail-sub { font-size: 11px; color: var(--muted); }
+    .switch {
+      position: relative; display: inline-block; width: 52px; height: 28px; flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0; background: #cbd5e1;
+      border-radius: 999px; transition: 0.2s;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 22px; width: 22px; left: 3px; bottom: 3px;
+      background: #fff; border-radius: 50%; transition: 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .switch input:checked + .slider { background: var(--ok); }
+    .switch input:checked + .slider:before { transform: translateX(24px); }
+
+    /* ---------- Cards ---------- */
+    .card {
+      background: var(--surface); border-radius: var(--radius); padding: 16px;
+      margin-bottom: 14px; box-shadow: var(--shadow-sm); border: 1px solid var(--line);
+    }
+    .card h2 { font-size: 14px; font-weight: 800; margin-bottom: 12px; }
+
+    /* ---------- Order card ---------- */
+    .order-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow-sm);
+      position: relative;
+    }
+    .order-card.delivered { opacity: 0.65; }
+    .order-card.rejected { border-left: 4px solid var(--bad); }
+
+    .order-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 10px; margin-bottom: 12px;
+    }
+    .order-id { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; word-break: break-all; }
+    .order-time { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .status {
+      display: inline-block; font-size: 10px; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px; text-transform: uppercase;
+      letter-spacing: 0.05em; white-space: nowrap;
+    }
     .status-assigned { background: #e0e7ff; color: #3730a3; }
-    .status-accepted { background: #dbeafe; color: #1e40af; }
-    .status-picked_up { background: #dbeafe; color: #1e40af; }
+    .status-accepted { background: var(--info-bg); color: var(--info); }
+    .status-picked_up { background: var(--info-bg); color: var(--info); }
     .status-in_transit { background: #cffafe; color: #155e75; }
     .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
-    .status-delivered { background: #dcfce7; color: #166534; }
-    .status-rejected { background: #fee2e2; color: #991b1b; }
-    .addr { font-size: 13px; margin: 4px 0; }
-    .btn { width: 100%; padding: 11px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px; margin-top: 8px; background: #0f172a; color: #fff; }
+    .status-delivered { background: var(--ok-bg); color: #166534; }
+    .status-rejected { background: var(--bad-bg); color: var(--bad); }
+    .status-cancelled { background: #f1f5f9; color: #475569; }
+    .status-pending { background: var(--warn-bg); color: var(--warn); }
+
+    /* ---------- Progress steps ---------- */
+    .steps { display: flex; gap: 0; margin: 14px 0; font-size: 10px; color: var(--muted); }
+    .step { flex: 1; text-align: center; position: relative; padding-top: 24px; }
+    .step::before {
+      content: ''; width: 14px; height: 14px; border-radius: 50%;
+      background: #cbd5e1; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    }
+    .step::after {
+      content: ''; position: absolute; top: 6px; left: 50%; width: 100%; height: 2px;
+      background: #e2e8f0; z-index: -1;
+    }
+    .step:last-child::after { display: none; }
+    .step.done::before { background: var(--ok); }
+    .step.done::after { background: var(--ok); }
+    .step.current::before { background: var(--info); box-shadow: 0 0 0 3px rgba(37,99,235,0.2); }
+    .step.current { font-weight: 700; color: var(--info); }
+
+    /* ---------- Addresses ---------- */
+    .addr-block { margin-bottom: 10px; padding: 10px 12px; background: #f8fafc; border-radius: 8px; }
+    .addr-label { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px; }
+    .addr-text { font-size: 12px; color: var(--ink-2); line-height: 1.4; }
+
+    /* ---------- Items list ---------- */
+    .items-list { margin: 12px 0; padding: 10px 12px; background: #f8fafc; border-radius: 8px; }
+    .items-title { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .item-row { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-bottom: 1px solid #e2e8f0; }
+    .item-row:last-child { border-bottom: none; }
+    .item-qty { font-weight: 800; color: var(--info); margin-right: 6px; }
+
+    /* ---------- Map ---------- */
+    .map-wrap { position: relative; border-radius: 10px; overflow: hidden; margin: 12px 0; }
+    .map { width: 100%; height: 200px; background: #e2e8f0; }
+    .nav-btns { display: flex; gap: 8px; margin-top: 8px; }
+    .nav-btn {
+      flex: 1; background: var(--accent-blue); color: #fff; border: none;
+      padding: 10px 12px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      cursor: pointer; text-decoration: none; text-align: center;
+      display: inline-block;
+    }
+    .nav-btn:hover { background: #1d4ed8; }
+    .nav-btn.secondary { background: #e2e8f0; color: var(--ink); }
+    .nav-btn.secondary:hover { background: #cbd5e1; }
+
+    /* ---------- Actions ---------- */
+    .actions { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .btn {
+      padding: 12px 16px; border: none; border-radius: 10px; font-weight: 700;
+      cursor: pointer; font-size: 14px; font-family: inherit;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.1s, box-shadow 0.15s;
+    }
+    .btn:active { transform: translateY(1px); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn.blue { background: #2563eb; }
-    .btn.green { background: #16a34a; }
-    .btn.secondary { background: #e2e8f0; color: #0f172a; }
-    .live-box { font-size: 12px; background: #f0fdf4; border: 1px solid #86efac; padding: 8px 10px; border-radius: 8px; margin-top: 8px; color: #166534; }
+    .btn.primary { background: var(--brand); color: #fff; }
+    .btn.blue { background: var(--accent-blue); color: #fff; }
+    .btn.green { background: var(--ok); color: #fff; }
+    .btn.red { background: var(--bad); color: #fff; }
+    .btn.secondary { background: #e2e8f0; color: var(--ink); }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row .btn { flex: 1; }
+
+    /* ---------- OTP ---------- */
     .otp-box { display: flex; gap: 8px; margin-top: 8px; }
-    .otp-box input { flex: 1; padding: 11px; border: 2px solid #cbd5e1; border-radius: 8px; font-size: 20px; text-align: center; font-weight: 800; letter-spacing: 6px; font-family: ui-monospace, monospace; }
-    .otp-box input:focus { outline: none; border-color: #16a34a; }
-    .otp-box button { width: auto; padding: 11px 20px; margin: 0; }
-    .hint { font-size: 12px; color: #64748b; margin-top: 4px; }
+    .otp-box input {
+      flex: 1; padding: 14px; border: 2px solid var(--line-strong); border-radius: 10px;
+      font-size: 22px; text-align: center; font-weight: 800; letter-spacing: 8px;
+      font-family: ui-monospace, monospace; background: #fff;
+    }
+    .otp-box input:focus { outline: none; border-color: var(--ok); box-shadow: 0 0 0 3px rgba(22,163,74,0.15); }
+    .otp-box button { width: auto; padding: 12px 18px; margin: 0; }
+
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+    .badge-info {
+      display: inline-block; font-size: 10px; font-weight: 800; padding: 3px 8px;
+      border-radius: 999px; background: var(--info-bg); color: var(--info);
+      text-transform: uppercase; letter-spacing: 0.04em; margin-left: 6px;
+    }
+
+    .empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 13px; }
+    .loading { text-align: center; color: var(--muted); padding: 30px 16px; font-size: 13px; }
+
+    /* ---------- Toast ---------- */
+    .toast-host { position: fixed; bottom: 20px; right: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 200; pointer-events: none; align-items: flex-end; }
+    .toast {
+      background: var(--brand); color: #fff; padding: 12px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; box-shadow: var(--shadow-lg);
+      max-width: 320px; animation: slide-in 0.18s ease-out; pointer-events: auto;
+    }
+    .toast.error { background: var(--bad); }
+    .toast.ok { background: var(--ok); }
+    @keyframes slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    .live-box { font-size: 12px; background: #f0fdf4; border: 1px solid #86efac; padding: 8px 10px; border-radius: 8px; margin-top: 8px; color: #166534; }
+    .live-box.warn { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .live-box.info { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="top">
-      <h1 id="riderTitle">Rider Portal</h1>
-      <button class="btn secondary" style="width:auto;margin:0;padding:8px 14px;" onclick="logout()">Logout</button>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="logo">Y</div>
+      <div>
+        <div class="brand-name" id="riderTitle">Rider Portal</div>
+        <div class="brand-sub" id="riderSub">Yegg Delivery</div>
+      </div>
     </div>
-
-    <div class="card">
-      <h2 style="font-size:16px;margin-bottom:8px;">Assigned Deliveries</h2>
-      <div id="orders">Loading...</div>
+    <div class="topbar-right">
+      <button class="btn-sm danger" onclick="logout()">Logout</button>
     </div>
   </div>
 
+  <div class="wrap">
+    <div class="avail-bar">
+      <div>
+        <div class="avail-title">Available for deliveries</div>
+        <div class="avail-sub" id="availHint">Toggle off when you need a break</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="availToggle" onchange="toggleAvailability()">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Assigned Deliveries</h2>
+      <div id="orders"><div class="loading">Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toastHost"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script>
+    // ============================================================
+    // Auth
+    // ============================================================
     const token = localStorage.getItem('yegg_rider_token');
     const riderRaw = localStorage.getItem('yegg_rider');
     if (!token || !riderRaw) window.location.href = '/rider-login.html';
-    const rider = JSON.parse(riderRaw);
-    document.getElementById('riderTitle').textContent = rider.name + ' — Rider';
-
-    let watchId = null;
+    const rider = JSON.parse(riderRaw || '{}');
+    document.getElementById('riderTitle').textContent = rider.name || 'Rider';
+    document.getElementById('riderSub').textContent = rider.phone || 'Yegg Delivery';
 
     function authHeaders() {
       return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
@@ -67,76 +282,291 @@
       window.location.href = '/rider-login.html';
     }
 
-    // ---- Order status flow (mirrors DISPATCH_STATUS_TRANSITIONS) ----
-    // For orders, the API returns `status` as either dispatch_status (new model) or legacy status.
-    // Next action per current status:
+    function toast(msg, kind = '') {
+      const host = document.getElementById('toastHost');
+      const el = document.createElement('div');
+      el.className = 'toast ' + kind;
+      el.textContent = msg;
+      host.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3200);
+    }
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // ============================================================
+    // Maps
+    // ============================================================
+    const maps = new Map(); // orderNumber → L.Map
+    let currentPos = null;
+
+    function initMap(orderNumber, lat, lng, destLat, destLng, destLabel) {
+      const container = document.getElementById('map-' + orderNumber);
+      if (!container) return;
+      if (maps.has(orderNumber)) {
+        // Update the existing map's view
+        const m = maps.get(orderNumber);
+        if (destLat != null && destLng != null) m.setView([destLat, destLng], 14);
+        return;
+      }
+
+      const center = (destLat != null && destLng != null) ? [destLat, destLng] : [13.4549, -16.5790];
+      const map = L.map(container, { zoomControl: false, attributionControl: false }).setView(center, 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap'
+      }).addTo(map);
+
+      if (destLat != null && destLng != null) {
+        L.marker([destLat, destLng]).addTo(map).bindPopup(destLabel || 'Destination');
+      }
+      if (currentPos) {
+        L.circleMarker(currentPos, {
+          radius: 7, fillColor: '#2563eb', color: '#fff', weight: 2, fillOpacity: 1
+        }).addTo(map).bindPopup('You are here');
+      }
+
+      maps.set(orderNumber, map);
+    }
+
+    // Update rider position across all open maps
+    function updateRiderMarker(lat, lng) {
+      currentPos = [lat, lng];
+      maps.forEach((map, orderNumber) => {
+        // Remove old rider circles? Simplest: add new one each time (visual overlap is fine)
+        // Better: keep a layer reference. Let's do a simple approach with a stored marker.
+        if (map._riderMarker) {
+          map._riderMarker.setLatLng([lat, lng]);
+        } else {
+          map._riderMarker = L.circleMarker([lat, lng], {
+            radius: 7, fillColor: '#2563eb', color: '#fff', weight: 2, fillOpacity: 1
+          }).addTo(map).bindPopup('You');
+        }
+      });
+    }
+
+    // Start watching GPS when at least one order is active (picked_up, in_transit, out_for_delivery)
+    let watchId = null;
+    let lastSent = 0;
+    let activeOrderForGps = null;
+
+    function startGps(orderNumber) {
+      activeOrderForGps = orderNumber;
+      if (watchId !== null) return; // already watching
+      if (!navigator.geolocation) {
+        toast('GPS not supported on this device', 'error');
+        return;
+      }
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          const { latitude, longitude } = pos.coords;
+          updateRiderMarker(latitude, longitude);
+          const now = Date.now();
+          if (now - lastSent < 3000) return; // throttle 3s
+          lastSent = now;
+          try {
+            await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/location`, {
+              method: 'POST',
+              headers: authHeaders(),
+              body: JSON.stringify({ lat: latitude, lng: longitude }),
+            });
+          } catch (_) {}
+        },
+        (err) => {
+          // Only surface once
+          if (!window._gpsErrShown) {
+            window._gpsErrShown = true;
+            toast('GPS error: ' + err.message, 'error');
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 4000, timeout: 15000 }
+      );
+    }
+
+    function stopGps() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+    }
+
+    // ============================================================
+    // Order status flow
+    // ============================================================
     const NEXT_ACTION = {
       assigned:         { label: '✅ Accept assignment', kind: 'accept' },
       accepted:         { label: '📥 Verify pickup OTP', kind: 'pickup_otp' },
-      picked_up:        { label: '🚚 In Transit', kind: 'status', next: 'in_transit' },
+      picked_up:        { label: '🚚 Start delivery (In Transit)', kind: 'status', next: 'in_transit' },
       in_transit:       { label: '📦 Out for Delivery', kind: 'status', next: 'out_for_delivery' },
-      out_for_delivery: { label: '🏁 Mark Delivered', kind: 'status', next: 'delivered' },
-      pending:          { label: '✅ Accept assignment', kind: 'accept' },
+      out_for_delivery: { label: '🏁 Enter Delivery OTP', kind: 'delivery_otp' },
+    };
+
+    const STEP_ORDER = ['assigned', 'accepted', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
+    const STEP_LABELS = {
+      assigned: 'Assigned',
+      accepted: 'Accepted',
+      picked_up: 'Picked Up',
+      in_transit: 'In Transit',
+      out_for_delivery: 'Out',
+      delivered: 'Delivered',
     };
 
     async function loadOrders() {
       const el = document.getElementById('orders');
-      const res = await fetch('/rider-auth/orders', { headers: authHeaders() });
-      if (res.status === 401) { logout(); return; }
-      const data = await res.json();
-      const orders = data.orders || [];
-      if (!orders.length) {
-        el.innerHTML = '<p style="font-size:13px;color:#64748b;">No deliveries assigned yet.</p>';
-        return;
+      try {
+        const res = await fetch('/rider-auth/orders', { headers: authHeaders() });
+        if (res.status === 401) { logout(); return; }
+        const data = await res.json();
+        const orders = data.orders || [];
+        if (!orders.length) {
+          el.innerHTML = '<div class="empty">No deliveries assigned yet.<br>Check back soon!</div>';
+          return;
+        }
+        // Destroy old maps before re-render
+        maps.forEach(m => m.remove());
+        maps.clear();
+
+        el.innerHTML = orders.map(o => renderOrder(o)).join('');
+
+        // Init maps + GPS for active orders
+        orders.forEach(o => {
+          const isActive = ['accepted', 'picked_up', 'in_transit', 'out_for_delivery'].includes(o.status);
+          const destLat = o.status === 'accepted' ? o.pickup_lat : o.delivery_lat;
+          const destLng = o.status === 'accepted' ? o.pickup_lng : o.delivery_lng;
+          const destLabel = o.status === 'accepted' ? 'Pickup point' : 'Delivery address';
+          if (isActive && destLat != null && destLng != null) {
+            initMap(o.order_number, null, null, destLat, destLng, destLabel);
+          }
+          if (['picked_up', 'in_transit', 'out_for_delivery'].includes(o.status)) {
+            startGps(o.order_number);
+          }
+        });
+
+        // Update availability toggle if the rider data includes is_available
+        if (typeof orders[0] !== 'undefined') {
+          // No-op — we use the rider object from login for initial state
+        }
+      } catch (err) {
+        el.innerHTML = '<div class="empty">Could not load orders. Pull down to retry.</div>';
       }
-      el.innerHTML = orders.map(o => renderOrder(o)).join('');
     }
 
     function renderOrder(o) {
       const status = o.status || 'pending';
-      const assignment = o.assignment_status || '';
-      const isRejected = assignment === 'rejected' || status === 'rejected';
       const isDelivered = status === 'delivered';
+      const isCancelled = status === 'cancelled';
+      const isRejected = o.assignment_status === 'rejected' || status === 'rejected';
       const next = NEXT_ACTION[status];
 
-      let actionHtml = '';
-      if (!isDelivered && !isRejected && next) {
+      const stepIdx = STEP_ORDER.indexOf(status);
+      const stepsHtml = STEP_ORDER.map((s, i) => {
+        const cls = i < stepIdx ? 'done' : (i === stepIdx ? 'current' : '');
+        return `<div class="step ${cls}">${STEP_LABELS[s] || s}</div>`;
+      }).join('');
+
+      const itemsHtml = (o.items && o.items.length)
+        ? `<div class="items-list">
+             <div class="items-title">Items to collect</div>
+             ${o.items.map(it =>
+               `<div class="item-row">
+                  <span><span class="item-qty">${it.quantity}×</span>${escapeHtml(it.name)}</span>
+                  <span style="font-weight:700;color:var(--muted);">${(it.line_total_minor/100).toFixed(2)} GMD</span>
+                </div>`
+             ).join('')}
+           </div>`
+        : '';
+
+      // Determine map destination: pickup when accepted, delivery when picked up/out
+      const isActive = ['accepted', 'picked_up', 'in_transit', 'out_for_delivery'].includes(status);
+      const showPickupNav = ['accepted'].includes(status);
+      const showDeliveryNav = ['picked_up', 'in_transit', 'out_for_delivery'].includes(status);
+      const destLat = showPickupNav ? o.pickup_lat : o.delivery_lat;
+      const destLng = showPickupNav ? o.pickup_lng : o.delivery_lng;
+      const destAddr = showPickupNav ? o.pickup_address : o.delivery_address;
+
+      // Navigate URLs — Google Maps deep-link (works on Android/iOS/web)
+      const navUrl = destLat != null && destLng != null
+        ? `https://www.google.com/maps/dir/?api=1&destination=${destLat},${destLng}&travelmode=driving`
+        : null;
+
+      const mapHtml = isActive
+        ? `<div class="map-wrap">
+             <div class="map" id="map-${o.order_number}"></div>
+             <div class="nav-btns">
+               ${navUrl ? `<a class="nav-btn" href="${navUrl}" target="_blank" rel="noopener">🧭 Navigate to ${showPickupNav ? 'pickup' : 'customer'}</a>` : ''}
+               <button class="nav-btn secondary" onclick="copyAddress('${escapeHtml((destAddr || '').replace(/'/g, "\\'"))}')">📋 Copy address</button>
+             </div>
+           </div>`
+        : '';
+
+      let actionsHtml = '';
+      if (!isDelivered && !isCancelled && !isRejected && next) {
         if (next.kind === 'accept') {
-          actionHtml = `
-            <button class="btn blue" onclick="acceptAssignment('${o.order_number}', this)">${next.label}</button>
-          `;
+          actionsHtml = `
+            <div class="btn-row">
+              <button class="btn green" onclick="acceptAssignment('${o.order_number}', this)">${next.label}</button>
+              <button class="btn red" onclick="rejectAssignment('${o.order_number}', this)">Reject</button>
+            </div>`;
         } else if (next.kind === 'pickup_otp') {
-          actionHtml = `
+          actionsHtml = `
             <div class="hint">Ask the vendor for the 4-digit pickup code and enter it below.</div>
             <div class="otp-box">
-              <input id="otp-${o.order_number}" type="text" inputmode="numeric" maxlength="4" placeholder="0000" />
-              <button class="btn green" onclick="verifyPickupOtp('${o.order_number}', this)">Verify</button>
-            </div>
-          `;
+              <input id="otp-${o.order_number}" type="text" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" />
+              <button class="btn green" onclick="verifyPickupOtp('${o.order_number}', this)">Pick up</button>
+            </div>`;
         } else if (next.kind === 'status') {
-          actionHtml = `
-            <button class="btn ${next.next === 'delivered' ? 'green' : ''}" onclick="setStatus('${o.order_number}', '${next.next}', this)">${next.label}</button>
-          `;
+          actionsHtml = `<button class="btn ${next.next === 'in_transit' ? 'blue' : ''}" onclick="setStatus('${o.order_number}', '${next.next}', this)">${next.label}</button>`;
+        } else if (next.kind === 'delivery_otp') {
+          actionsHtml = `
+            <div class="hint">Ask the customer for their 4-digit delivery code to complete the order.</div>
+            <div class="otp-box">
+              <input id="dotp-${o.order_number}" type="text" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" />
+              <button class="btn green" onclick="verifyDeliveryOtp('${o.order_number}', this)">Confirm Delivery</button>
+            </div>`;
         }
       }
 
       return `
-        <div class="order-card">
+        <div class="order-card ${isDelivered ? 'delivered' : ''} ${isRejected ? 'rejected' : ''}">
           <div class="order-header">
-            <strong style="font-size:14px;">${o.order_number}</strong>
-            <span class="status status-${status}">${status.replace(/_/g,' ')}</span>
+            <div>
+              <div class="order-id">${escapeHtml(o.order_number || '')}</div>
+              <div class="order-time">${o.created_at ? new Date(o.created_at).toLocaleString() : ''}</div>
+            </div>
+            <span class="status status-${status}">${status.replace(/_/g, ' ')}</span>
           </div>
-          <div class="addr"><strong>Pickup:</strong> ${o.pickup_address || '-'}</div>
-          <div class="addr"><strong>Deliver to:</strong> ${o.delivery_address || '-'}</div>
-          <div class="addr"><strong>Buyer:</strong> ${o.customer_phone || '-'}</div>
-          ${actionHtml}
-          ${isDelivered ? `<div class="live-box">Delivered ✓</div>` : ''}
-          ${isRejected ? `<div class="live-box" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;">Assignment rejected</div>` : ''}
-          <div class="live-box" id="gps-${o.order_number}"></div>
+
+          ${!isDelivered && !isCancelled ? `<div class="steps">${stepsHtml}</div>` : ''}
+
+          <div class="addr-block">
+            <div class="addr-label">📦 Pickup</div>
+            <div class="addr-text">${escapeHtml(o.pickup_address || '—')}</div>
+          </div>
+          <div class="addr-block">
+            <div class="addr-label">🏠 Deliver to</div>
+            <div class="addr-text">${escapeHtml(o.delivery_address || '—')}</div>
+          </div>
+          <div class="addr-block">
+            <div class="addr-label">📞 Buyer</div>
+            <div class="addr-text">${escapeHtml(o.customer_phone || '—')}</div>
+          </div>
+
+          ${itemsHtml}
+          ${mapHtml}
+          ${actionsHtml ? `<div class="actions">${actionsHtml}</div>` : ''}
+
+          ${isDelivered ? `<div class="live-box">✓ Delivered</div>` : ''}
+          ${isRejected ? `<div class="live-box warn">Assignment rejected — will be reassigned</div>` : ''}
+          ${isCancelled ? `<div class="live-box warn">Order cancelled</div>` : ''}
         </div>
       `;
     }
 
+    // ============================================================
+    // Actions
+    // ============================================================
     async function acceptAssignment(orderNumber, btn) {
       if (btn) btn.disabled = true;
       try {
@@ -146,20 +576,33 @@
           body: JSON.stringify({ decision: 'accepted' }),
         });
         const data = await res.json();
-        if (res.status === 409) { alert('Cannot accept: ' + (data.error || 'invalid transition')); return; }
-        if (!res.ok) { alert(data.error || 'Could not accept'); return; }
-        loadOrders();
-      } catch (e) {
-        alert(e.message);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
+        if (!res.ok) { toast(data.error || 'Could not accept', 'error'); return; }
+        toast('Accepted — navigate to pickup', 'ok');
+        await loadOrders();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { if (btn) btn.disabled = false; }
+    }
+
+    async function rejectAssignment(orderNumber, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/assignment`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ decision: 'rejected' }),
+        });
+        const data = await res.json();
+        if (!res.ok) { toast(data.error || 'Could not reject', 'error'); return; }
+        toast('Assignment rejected', 'ok');
+        await loadOrders();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { if (btn) btn.disabled = false; }
     }
 
     async function verifyPickupOtp(orderNumber, btn) {
       const input = document.getElementById('otp-' + orderNumber);
       const otp = (input.value || '').trim();
-      if (!/^\d{4}$/.test(otp)) { alert('Enter the 4-digit pickup code'); return; }
+      if (!/^\d{4}$/.test(otp)) { toast('Enter the 4-digit pickup code', 'error'); return; }
       if (btn) btn.disabled = true;
       try {
         const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/pickup-otp`, {
@@ -168,16 +611,36 @@
           body: JSON.stringify({ otp }),
         });
         const data = await res.json();
-        if (res.status === 409) { alert(data.error || 'Not ready to pick up yet'); return; }
-        if (res.status === 403) { alert('Incorrect pickup code'); return; }
-        if (!res.ok) { alert(data.error || 'Could not verify'); return; }
+        if (res.status === 409) { toast(data.error || 'Not ready to pick up yet', 'error'); return; }
+        if (res.status === 403) { toast('Incorrect pickup code', 'error'); return; }
+        if (!res.ok) { toast(data.error || 'Could not verify', 'error'); return; }
+        toast('Pickup confirmed — navigate to customer', 'ok');
         startGps(orderNumber);
-        loadOrders();
-      } catch (e) {
-        alert(e.message);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
+        await loadOrders();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { if (btn) btn.disabled = false; }
+    }
+
+    async function verifyDeliveryOtp(orderNumber, btn) {
+      const input = document.getElementById('dotp-' + orderNumber);
+      const otp = (input.value || '').trim();
+      if (!/^\d{4}$/.test(otp)) { toast('Enter the 4-digit delivery code', 'error'); return; }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/delivery-otp`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ otp }),
+        });
+        const data = await res.json();
+        if (res.status === 409) { toast(data.error || 'Not ready to deliver', 'error'); return; }
+        if (res.status === 403) { toast('Incorrect delivery code — ask the customer again', 'error'); return; }
+        if (!res.ok) { toast(data.error || 'Could not verify', 'error'); return; }
+        toast('Order delivered 🎉', 'ok');
+        stopGps();
+        await loadOrders();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { if (btn) btn.disabled = false; }
     }
 
     async function setStatus(orderNumber, status, btn) {
@@ -189,50 +652,53 @@
           body: JSON.stringify({ status, note: 'Updated by rider' }),
         });
         const data = await res.json();
-        if (res.status === 409) { alert(data.error || 'Invalid step'); return; }
-        if (!res.ok) { alert(data.error || 'Could not update status'); return; }
-        if (status === 'delivered') stopGps();
-        if (status === 'picked_up') startGps(orderNumber);
-        loadOrders();
-      } catch (e) {
-        alert(e.message);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
+        if (res.status === 409) { toast(data.error || 'Invalid step', 'error'); return; }
+        if (!res.ok) { toast(data.error || 'Could not update status', 'error'); return; }
+        toast('Status updated', 'ok');
+        await loadOrders();
+      } catch (e) { toast(e.message, 'error'); }
+      finally { if (btn) btn.disabled = false; }
     }
 
-    function startGps(orderNumber) {
-      stopGps();
-      if (!navigator.geolocation) {
-        const box = document.getElementById('gps-' + orderNumber);
-        if (box) box.textContent = 'GPS not supported on this device.';
-        return;
-      }
-      watchId = navigator.geolocation.watchPosition(
-        async (pos) => {
-          const { latitude, longitude } = pos.coords;
-          const box = document.getElementById('gps-' + orderNumber);
-          if (box) box.textContent = `Live GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-          await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/location`, {
-            method: 'POST',
-            headers: authHeaders(),
-            body: JSON.stringify({ lat: latitude, lng: longitude }),
-          });
-        },
-        (err) => {
-          const box = document.getElementById('gps-' + orderNumber);
-          if (box) box.textContent = 'GPS error: ' + err.message;
-        },
-        { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 }
-      );
-    }
-    function stopGps() {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-      }
+    async function copyAddress(text) {
+      try {
+        await navigator.clipboard.writeText(text || '');
+        toast('Address copied', 'ok');
+      } catch (_) { toast('Could not copy', 'error'); }
     }
 
+    // ============================================================
+    // Availability toggle
+    // ============================================================
+    async function toggleAvailability() {
+      const checked = document.getElementById('availToggle').checked;
+      try {
+        const res = await fetch('/rider-auth/availability', {
+          method: 'PATCH',
+          headers: authHeaders(),
+          body: JSON.stringify({ isAvailable: checked }),
+        });
+        const data = await res.json();
+        if (!res.ok) { toast(data.error || 'Could not update', 'error'); return; }
+        document.getElementById('availHint').textContent = checked
+          ? 'You are available for deliveries'
+          : 'You are not accepting deliveries';
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // Set initial toggle state from rider object (if present)
+    (function initAvailability() {
+      if (rider.is_available !== undefined) {
+        document.getElementById('availToggle').checked = !!rider.is_available;
+        document.getElementById('availHint').textContent = rider.is_available
+          ? 'You are available for deliveries'
+          : 'You are not accepting deliveries';
+      }
+    })();
+
+    // ============================================================
+    // Boot
+    // ============================================================
     loadOrders();
     setInterval(loadOrders, 20000);
   </script>

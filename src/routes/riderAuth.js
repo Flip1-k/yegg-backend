@@ -345,7 +345,8 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
       `SELECT o.order_number, o.status, o.assignment_status, o.customer_phone,
               o.pickup_address, o.delivery_address, o.description, o.total_amount,
               o.pickup_lat, o.pickup_lng, o.delivery_lat, o.delivery_lng,
-              o.rider_lat, o.rider_lng, o.created_at
+              o.rider_lat, o.rider_lng, o.created_at,
+              '[]'::json AS items
        FROM orders o
        WHERE o.rider_id = $1
        ORDER BY o.created_at DESC`,
@@ -363,7 +364,18 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
               (og.total_minor / 100.0) AS total_amount,
               og.pickup_lat, og.pickup_lng, og.delivery_lat, og.delivery_lng,
               vo.rider_lat, vo.rider_lng,
-              vo.created_at
+              vo.created_at,
+              COALESCE(
+                (SELECT json_agg(json_build_object(
+                   'name', oi.product_name,
+                   'quantity', oi.quantity,
+                   'unit_price_minor', oi.unit_price_minor,
+                   'line_total_minor', oi.line_total_minor
+                 ))
+                 FROM order_items oi
+                 WHERE oi.vendor_order_id = vo.id),
+                '[]'::json
+              ) AS items
        FROM vendor_orders vo
        JOIN order_groups og ON og.id = vo.order_group_id
        WHERE vo.rider_id = $1
@@ -657,6 +669,92 @@ router.post('/orders/:orderNumber/pickup-otp', requireRiderAuth, async (req, res
   } catch (err) {
     console.error('pickup OTP error:', err.message);
     res.status(500).json({ error: 'Could not verify pickup OTP' });
+  }
+});
+
+// RIDER: verify delivery OTP (customer gives 4-digit code at drop-off)
+const deliveryOtpSchema = z.object({
+  otp: z.string().regex(/^\d{4}$/),
+});
+
+router.post('/orders/:orderNumber/delivery-otp', requireRiderAuth, async (req, res) => {
+  try {
+    const parsed = deliveryOtpSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'OTP must be 4 digits' });
+    const { otp } = parsed.data;
+    const { orderNumber } = req.params;
+
+    const { rows: voRows } = await pool.query(
+      `SELECT vo.*, og.otp_delivery_hash, og.order_status
+       FROM vendor_orders vo
+       JOIN order_groups og ON og.id = vo.order_group_id
+       WHERE vo.order_number = $1 AND vo.rider_id = $2`,
+      [orderNumber, req.rider.id]
+    );
+    const vo = voRows[0];
+    if (!vo) return res.status(404).json({ error: 'Order not assigned to you' });
+    if (!vo.otp_delivery_hash) return res.status(409).json({ error: 'No delivery OTP on file for this order' });
+
+    const ok = await bcrypt.compare(otp, vo.otp_delivery_hash);
+    if (!ok) return res.status(403).json({ error: 'Incorrect delivery OTP' });
+
+    try {
+      assertDispatchTransition(vo.dispatch_status, 'delivered');
+    } catch (e) {
+      if (e instanceof StateTransitionError) {
+        return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      }
+      throw e;
+    }
+
+    await pool.query(
+      `UPDATE vendor_orders SET dispatch_status = 'delivered', vendor_status = 'fulfilled' WHERE id = $1`,
+      [vo.id]
+    );
+    await pool.query(
+      `UPDATE order_groups SET order_status = 'completed' WHERE id = $1`,
+      [vo.order_group_id]
+    );
+    await pool.query(
+      `UPDATE orders SET status = 'delivered', updated_at = NOW() WHERE order_number = $1`,
+      [orderNumber]
+    );
+    await addTrackingEvent(orderNumber, 'delivered', '', 'Delivery OTP verified — order delivered');
+
+    // Free the rider if no other active deliveries
+    const active = await pool.query(
+      `SELECT 1 FROM vendor_orders
+       WHERE rider_id = $1
+         AND dispatch_status IN ('assigned','accepted','picked_up','in_transit','out_for_delivery')
+         AND order_number <> $2
+       LIMIT 1`,
+      [req.rider.id, orderNumber]
+    );
+    const activeLegacy = await pool.query(
+      `SELECT 1 FROM orders
+       WHERE rider_id = $1
+         AND status NOT IN ('delivered','cancelled')
+         AND order_number <> $2
+       LIMIT 1`,
+      [req.rider.id, orderNumber]
+    );
+    if (active.rowCount === 0 && activeLegacy.rowCount === 0) {
+      await pool.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [req.rider.id]);
+    }
+
+    const io = getIO();
+    if (io) {
+      io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: 'delivered' });
+      io.to('admin_room').emit('dispatch_update', { orderNumber, status: 'delivered', riderName: req.rider.name });
+      io.to('admin_room').emit('rider_availability', {
+        riderId: req.rider.id, name: req.rider.name, isAvailable: true,
+      });
+    }
+
+    res.json({ ok: true, dispatch_status: 'delivered' });
+  } catch (err) {
+    console.error('Delivery OTP error:', err.message);
+    res.status(500).json({ error: 'Could not verify delivery OTP' });
   }
 });
 
