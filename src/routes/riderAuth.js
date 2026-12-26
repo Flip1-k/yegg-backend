@@ -18,6 +18,13 @@ const createRiderSchema = z.object({
   name: z.string().min(2).max(120),
   phone: z.string().min(6).max(32),
   pin: z.string().min(4).max(10),
+  number_plate: z.string().max(32).optional().nullable(),
+  license_number: z.string().max(64).optional().nullable(),
+  license_expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  license_image_url: z.string().max(2000).optional().nullable(),
+  vehicle_type: z.string().max(32).optional().nullable(),
+  address: z.string().max(500).optional().nullable(),
+  notes: z.string().max(1000).optional().nullable(),
 });
 
 router.post('/admin/create', requireAdmin, async (req, res) => {
@@ -25,7 +32,11 @@ router.post('/admin/create', requireAdmin, async (req, res) => {
     const parsed = createRiderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid rider data', details: parsed.error.issues });
 
-    const { name, phone, pin } = parsed.data;
+    const {
+      name, phone, pin,
+      number_plate, license_number, license_expiry, license_image_url,
+      vehicle_type, address, notes,
+    } = parsed.data;
     const pinHash = await bcrypt.hash(pin, 10);
     const e164 = normalizePhone(phone);
 
@@ -39,9 +50,19 @@ router.post('/admin/create', requireAdmin, async (req, res) => {
     const userId = u.rows[0].id;
 
     const result = await pool.query(
-      `INSERT INTO riders (name, phone, pin_hash, user_id) VALUES ($1,$2,$3,$4)
-       RETURNING id, name, phone, active, is_available, created_at`,
-      [name, phone, pinHash, userId]
+      `INSERT INTO riders (
+         name, phone, pin_hash, user_id,
+         number_plate, license_number, license_expiry, license_image_url,
+         vehicle_type, address, notes
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       RETURNING id, name, phone, active, is_available, created_at,
+                 number_plate, license_number, license_expiry, license_image_url,
+                 vehicle_type, address, notes`,
+      [
+        name, phone, pinHash, userId,
+        number_plate || null, license_number || null, license_expiry || null, license_image_url || null,
+        vehicle_type || null, address || null, notes || null,
+      ]
     );
 
     res.status(201).json({ rider: result.rows[0] });
@@ -55,9 +76,97 @@ router.post('/admin/create', requireAdmin, async (req, res) => {
 // ADMIN: list riders
 router.get('/admin/list', requireAdmin, async (req, res) => {
   const result = await pool.query(
-    `SELECT id, name, phone, active, is_available, created_at FROM riders ORDER BY created_at DESC`
+    `SELECT id, name, phone, active, is_available, created_at,
+            number_plate, license_number, license_expiry, license_image_url,
+            vehicle_type, address, notes
+     FROM riders ORDER BY created_at DESC`
   );
   res.json({ riders: result.rows });
+});
+
+// ADMIN: edit rider
+const editRiderSchema = z.object({
+  name: z.string().min(2).max(120).optional(),
+  phone: z.string().min(6).max(32).optional(),
+  number_plate: z.string().max(32).optional().nullable(),
+  license_number: z.string().max(64).optional().nullable(),
+  license_expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('')),
+  license_image_url: z.string().max(2000).optional().nullable(),
+  vehicle_type: z.string().max(32).optional().nullable(),
+  address: z.string().max(500).optional().nullable(),
+  notes: z.string().max(1000).optional().nullable(),
+  active: z.boolean().optional(),
+});
+
+router.put('/admin/:riderId', requireAdmin, async (req, res) => {
+  try {
+    const riderId = Number(req.params.riderId);
+    if (!Number.isInteger(riderId)) return res.status(400).json({ error: 'Invalid riderId' });
+
+    const parsed = editRiderSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid rider data', details: parsed.error.issues });
+
+    const current = await pool.query(`SELECT * FROM riders WHERE id = $1`, [riderId]);
+    const r = current.rows[0];
+    if (!r) return res.status(404).json({ error: 'Rider not found' });
+
+    const d = parsed.data;
+
+    // If phone is changing, check for collision + normalize
+    let newPhone = r.phone;
+    if (d.phone && d.phone !== r.phone) {
+      const e164 = normalizePhone(d.phone);
+      const clash = await pool.query(
+        `SELECT id FROM riders WHERE phone = $1 AND id <> $2`,
+        [d.phone, riderId]
+      );
+      if (clash.rowCount > 0) return res.status(409).json({ error: 'Phone already registered for another rider' });
+      newPhone = d.phone;
+    }
+
+    const nullableStr = (val, fallback) => (val === undefined ? fallback : (val === '' ? null : val));
+    const nullableDate = (val, fallback) => {
+      if (val === undefined) return fallback;
+      if (val === '' || val === null) return null;
+      return val;
+    };
+
+    const result = await pool.query(
+      `UPDATE riders SET
+         name = $1,
+         phone = $2,
+         number_plate = $3,
+         license_number = $4,
+         license_expiry = $5,
+         license_image_url = $6,
+         vehicle_type = $7,
+         address = $8,
+         notes = $9,
+         active = $10
+       WHERE id = $11
+       RETURNING id, name, phone, active, is_available, created_at,
+                 number_plate, license_number, license_expiry, license_image_url,
+                 vehicle_type, address, notes`,
+      [
+        d.name ?? r.name,
+        newPhone,
+        nullableStr(d.number_plate, r.number_plate),
+        nullableStr(d.license_number, r.license_number),
+        nullableDate(d.license_expiry, r.license_expiry),
+        nullableStr(d.license_image_url, r.license_image_url),
+        nullableStr(d.vehicle_type, r.vehicle_type),
+        nullableStr(d.address, r.address),
+        nullableStr(d.notes, r.notes),
+        d.active === undefined ? r.active : d.active,
+        riderId,
+      ]
+    );
+
+    res.json({ rider: result.rows[0] });
+  } catch (err) {
+    console.error('Edit rider error:', err.message);
+    res.status(500).json({ error: 'Could not update rider' });
+  }
 });
 
 // ADMIN: assign order to rider

@@ -111,12 +111,13 @@
 
     /* ---------- Forms ---------- */
     label { display: block; font-size: 12px; font-weight: 700; margin: 10px 0 4px; color: var(--ink-2); }
-    input, select {
+    input, select, textarea {
       width: 100%; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px;
       font-size: 13px; font-family: inherit; color: var(--ink); background: #fff;
       transition: border-color 0.15s, box-shadow 0.15s;
     }
-    input:focus, select:focus {
+    textarea { resize: vertical; min-height: 60px; }
+    input:focus, select:focus, textarea:focus {
       outline: none; border-color: var(--brand-accent);
       box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
     }
@@ -136,6 +137,11 @@
     .btn.danger { background: var(--bad); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-full { width: 100%; justify-content: center; margin-top: 12px; }
+    .btn-sm-edit {
+      background: #eef2ff; color: #3730a3; border: none; border-radius: 6px;
+      padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .btn-sm-edit:hover { background: #e0e7ff; }
     .msg { margin-top: 10px; font-size: 12px; color: var(--ok); font-weight: 600; }
     .msg.error { color: var(--bad); }
 
@@ -146,23 +152,29 @@
       content: '🔍'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
       font-size: 12px; opacity: 0.5;
     }
-    .rider-list { display: flex; flex-direction: column; gap: 8px; max-height: 380px; overflow-y: auto; }
+    .rider-list { display: flex; flex-direction: column; gap: 8px; max-height: 480px; overflow-y: auto; }
     .rider-chip {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
       padding: 10px 12px; border-radius: 10px; background: #f8fafc;
       border: 1px solid var(--line); transition: border-color 0.15s, background 0.15s;
     }
     .rider-chip:hover { border-color: var(--line-strong); }
     .rider-chip.available { border-left: 3px solid var(--ok); background: #f0fdf4; }
     .rider-chip.busy { border-left: 3px solid #94a3b8; background: #f8fafc; opacity: 0.85; }
+    .rider-chip.inactive { border-left: 3px solid #94a3b8; background: #f1f5f9; opacity: 0.6; }
+    .rider-main { flex: 1; min-width: 0; }
     .rider-name { font-weight: 700; font-size: 13px; }
     .rider-phone { font-size: 11px; color: var(--muted); }
+    .rider-plate { font-size: 11px; color: var(--ink-2); margin-top: 2px; font-weight: 600; }
+    .rider-vehicle { font-size: 10px; color: var(--muted); }
+    .rider-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
     .rider-state {
       font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
       text-transform: uppercase; letter-spacing: 0.04em;
     }
     .rider-state.available { background: var(--ok-bg); color: #166534; }
     .rider-state.busy { background: #e2e8f0; color: #475569; }
+    .rider-state.inactive { background: #f1f5f9; color: #475569; }
 
     /* ---------- Orders ---------- */
     .order {
@@ -224,7 +236,29 @@
     .toast.ok { background: var(--ok); }
     @keyframes slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 
-    /* ---------- Hidden admin key card ---------- */
+    /* ---------- Modal ---------- */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.5);
+      display: none; align-items: center; justify-content: center; z-index: 300;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; padding: 22px; max-width: 560px; width: 100%;
+      max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg);
+      animation: modal-in 0.18s ease-out;
+    }
+    @keyframes modal-in { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-head h3 { font-size: 16px; font-weight: 800; }
+    .modal-close {
+      background: none; border: none; font-size: 22px; color: var(--muted);
+      cursor: pointer; line-height: 1; padding: 4px;
+    }
+    .modal-close:hover { color: var(--ink); }
+    .modal-body { margin-bottom: 16px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+
     #adminKeyCard.hidden { display: none; }
   </style>
 </head>
@@ -273,7 +307,7 @@
             <span class="count" id="riderCount">—</span>
           </div>
           <div class="rider-search">
-            <input id="riderSearch" placeholder="Search rider name or phone…" oninput="renderRiders()" />
+            <input id="riderSearch" placeholder="Search rider name, phone, plate…" oninput="renderRiders()" />
           </div>
           <div class="rider-list" id="riderList">
             <div class="empty">Loading riders…</div>
@@ -288,6 +322,36 @@
           <input id="rPhone" placeholder="+2207001234" />
           <label>PIN (4–10 digits)</label>
           <input id="rPin" placeholder="1234" />
+
+          <div class="form-row">
+            <div><label>Number plate</label><input id="rPlate" placeholder="BJ 1234 AB" /></div>
+            <div><label>Vehicle type</label>
+              <input id="rVehicle" list="vehicleTypes" placeholder="motorbike" />
+              <datalist id="vehicleTypes">
+                <option value="motorbike"></option>
+                <option value="bicycle"></option>
+                <option value="car"></option>
+                <option value="van"></option>
+                <option value="tricycle"></option>
+                <option value="other"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div><label>License number</label><input id="rLicenseNo" placeholder="DL-123456" /></div>
+            <div><label>License expiry</label><input id="rLicenseExpiry" type="date" /></div>
+          </div>
+
+          <label>License image URL</label>
+          <input id="rLicenseUrl" placeholder="https://…/license.jpg" />
+
+          <label>Address</label>
+          <input id="rAddress" placeholder="Bakau New Town" />
+
+          <label>Notes</label>
+          <textarea id="rNotes" placeholder="Any admin notes…"></textarea>
+
           <button class="btn btn-full" onclick="createRider()">+ Create Rider</button>
           <div id="riderMsg" class="msg"></div>
         </div>
@@ -304,6 +368,46 @@
             <div class="empty">Loading orders…</div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT RIDER MODAL -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="editTitle">Edit rider</h3>
+        <button class="modal-close" onclick="closeEditModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="eId" />
+        <div class="form-row">
+          <div><label>Name</label><input id="eName" /></div>
+          <div><label>Phone</label><input id="ePhone" /></div>
+        </div>
+        <div class="form-row">
+          <div><label>Number plate</label><input id="ePlate" /></div>
+          <div><label>Vehicle type</label>
+            <input id="eVehicle" list="vehicleTypes" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div><label>License number</label><input id="eLicenseNo" /></div>
+          <div><label>License expiry</label><input id="eLicenseExpiry" type="date" /></div>
+        </div>
+        <label>License image URL</label>
+        <input id="eLicenseUrl" />
+        <label>Address</label>
+        <input id="eAddress" />
+        <label>Notes</label>
+        <textarea id="eNotes"></textarea>
+        <label style="display: flex; align-items: center; gap: 6px; margin-top: 14px;">
+          <input id="eActive" type="checkbox" style="width:auto;" /> Active (can be assigned deliveries)
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn secondary" onclick="closeEditModal()">Cancel</button>
+        <button class="btn" onclick="saveEditRider()">Save changes</button>
       </div>
     </div>
   </div>
@@ -343,7 +447,6 @@
       location.href = '/admin-login.html';
     }
 
-    // ---- Toast helper (replaces alert()) ----
     function toast(msg, kind = '') {
       const host = document.getElementById('toastHost');
       const el = document.createElement('div');
@@ -351,6 +454,12 @@
       el.textContent = msg;
       host.appendChild(el);
       setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3000);
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     (async function initAuth() {
@@ -415,21 +524,28 @@
       msg.className = 'msg';
       msg.textContent = 'Creating…';
       try {
+        const body = {
+          name: document.getElementById('rName').value.trim(),
+          phone: document.getElementById('rPhone').value.trim(),
+          pin: document.getElementById('rPin').value.trim(),
+          number_plate: document.getElementById('rPlate').value.trim() || null,
+          vehicle_type: document.getElementById('rVehicle').value.trim() || null,
+          license_number: document.getElementById('rLicenseNo').value.trim() || null,
+          license_expiry: document.getElementById('rLicenseExpiry').value || null,
+          license_image_url: document.getElementById('rLicenseUrl').value.trim() || null,
+          address: document.getElementById('rAddress').value.trim() || null,
+          notes: document.getElementById('rNotes').value.trim() || null,
+        };
         const res = await fetch('/rider-auth/admin/create', {
           method: 'POST',
           headers: adminHeaders(),
-          body: JSON.stringify({
-            name: document.getElementById('rName').value.trim(),
-            phone: document.getElementById('rPhone').value.trim(),
-            pin: document.getElementById('rPin').value.trim(),
-          }),
+          body: JSON.stringify(body),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed');
         msg.textContent = '✓ Rider created: ' + data.rider.name;
-        document.getElementById('rName').value = '';
-        document.getElementById('rPhone').value = '';
-        document.getElementById('rPin').value = '';
+        ['rName','rPhone','rPin','rPlate','rVehicle','rLicenseNo','rLicenseExpiry','rLicenseUrl','rAddress','rNotes']
+          .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
         loadRiders();
         toast('Rider created', 'ok');
       } catch (err) {
@@ -455,7 +571,9 @@
       const el = document.getElementById('riderList');
       const q = (document.getElementById('riderSearch').value || '').trim().toLowerCase();
       const filtered = !q ? allRiders : allRiders.filter(r =>
-        (r.name || '').toLowerCase().includes(q) || (r.phone || '').toLowerCase().includes(q)
+        (r.name || '').toLowerCase().includes(q) ||
+        (r.phone || '').toLowerCase().includes(q) ||
+        (r.number_plate || '').toLowerCase().includes(q)
       );
       document.getElementById('riderCount').textContent =
         `${allRiders.filter(r => r.is_available).length} avail / ${allRiders.length}`;
@@ -464,18 +582,88 @@
         el.innerHTML = '<div class="empty">No riders match.</div>';
         return;
       }
-      el.innerHTML = filtered.map(r => `
-        <div class="rider-chip ${r.is_available ? 'available' : 'busy'}">
-          <div>
-            <div class="rider-name">${escapeHtml(r.name)}</div>
-            <div class="rider-phone">${escapeHtml(r.phone || '')} · ID ${r.id}</div>
+      el.innerHTML = filtered.map(r => {
+        const inactive = r.active === false;
+        const stateClass = inactive ? 'inactive' : (r.is_available ? 'available' : 'busy');
+        const stateText = inactive ? 'Inactive' : (r.is_available ? 'Available' : 'Busy');
+        const plate = r.number_plate ? `<div class="rider-plate">🚗 ${escapeHtml(r.number_plate)}${r.vehicle_type ? ' · ' + escapeHtml(r.vehicle_type) : ''}</div>` : '';
+        return `
+          <div class="rider-chip ${stateClass}">
+            <div class="rider-main">
+              <div class="rider-name">${escapeHtml(r.name)}</div>
+              <div class="rider-phone">${escapeHtml(r.phone || '')} · ID ${r.id}</div>
+              ${plate}
+            </div>
+            <div class="rider-actions">
+              <span class="rider-state ${stateClass}">${stateText}</span>
+              <button class="btn-sm-edit" onclick="openEditModal(${r.id})">✎ Edit</button>
+            </div>
           </div>
-          <span class="rider-state ${r.is_available ? 'available' : 'busy'}">
-            ${r.is_available ? 'Available' : 'Busy'}
-          </span>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
+
+    // ---------- Edit rider modal ----------
+    function openEditModal(riderId) {
+      const r = allRiders.find(x => x.id === riderId);
+      if (!r) return;
+      document.getElementById('editTitle').textContent = `Edit rider — ${r.name}`;
+      document.getElementById('eId').value = r.id;
+      document.getElementById('eName').value = r.name || '';
+      document.getElementById('ePhone').value = r.phone || '';
+      document.getElementById('ePlate').value = r.number_plate || '';
+      document.getElementById('eVehicle').value = r.vehicle_type || '';
+      document.getElementById('eLicenseNo').value = r.license_number || '';
+      document.getElementById('eLicenseExpiry').value = r.license_expiry ? String(r.license_expiry).slice(0, 10) : '';
+      document.getElementById('eLicenseUrl').value = r.license_image_url || '';
+      document.getElementById('eAddress').value = r.address || '';
+      document.getElementById('eNotes').value = r.notes || '';
+      document.getElementById('eActive').checked = r.active !== false;
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.remove('open');
+    }
+
+    async function saveEditRider() {
+      const id = Number(document.getElementById('eId').value);
+      if (!id) return;
+      const body = {
+        name: document.getElementById('eName').value.trim(),
+        phone: document.getElementById('ePhone').value.trim(),
+        number_plate: document.getElementById('ePlate').value.trim() || null,
+        vehicle_type: document.getElementById('eVehicle').value.trim() || null,
+        license_number: document.getElementById('eLicenseNo').value.trim() || null,
+        license_expiry: document.getElementById('eLicenseExpiry').value || '',
+        license_image_url: document.getElementById('eLicenseUrl').value.trim() || null,
+        address: document.getElementById('eAddress').value.trim() || null,
+        notes: document.getElementById('eNotes').value.trim() || null,
+        active: document.getElementById('eActive').checked,
+      };
+      try {
+        const res = await fetch('/rider-auth/admin/' + id, {
+          method: 'PUT',
+          headers: adminHeaders(),
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save');
+        toast('Rider updated', 'ok');
+        closeEditModal();
+        await loadRiders();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    // Close modal on Escape or backdrop click
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeEditModal();
+    });
+    document.getElementById('editModal').addEventListener('click', (e) => {
+      if (e.target.id === 'editModal') closeEditModal();
+    });
 
     async function loadOrders() {
       const el = document.getElementById('orderList');
@@ -515,9 +703,9 @@
       }
       el.innerHTML = allOrders.map(o => {
         const status = o.status || 'pending';
-        const availableRiders = allRiders.filter(r => r.is_available || o.rider_id === r.id);
+        const availableRiders = allRiders.filter(r => r.active !== false && (r.is_available || o.rider_id === r.id));
         const reassignOptions = availableRiders.map(r =>
-          `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${escapeHtml(r.name)} (${escapeHtml(r.phone || '')})${r.is_available ? '' : ' — current'}</option>`
+          `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${escapeHtml(r.name)} (${escapeHtml(r.phone || '')})${r.is_available ? '' : ' — current'}${r.number_plate ? ' · ' + escapeHtml(r.number_plate) : ''}</option>`
         ).join('');
         const rejectedBadge = o.assignment_status === 'rejected' ? '<span class="badge-reject">RIDER REJECTED</span>' : '';
         const riderTag = o.rider_name ? `<span class="rider-tag">🛵 ${escapeHtml(o.rider_name)}</span>` : '';
@@ -610,13 +798,6 @@
           window.open(`https://wa.me/?text=${text}`, '_blank');
         }
       } catch (err) { toast(err.message, 'error'); }
-    }
-
-    // Simple HTML escape — safe to interpolate user-controlled fields
-    function escapeHtml(s) {
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     // ---------- Boot ----------
