@@ -306,7 +306,6 @@
       const container = document.getElementById('map-' + orderNumber);
       if (!container) return;
       if (maps.has(orderNumber)) {
-        // Update the existing map's view
         const m = maps.get(orderNumber);
         if (destLat != null && destLng != null) m.setView([destLat, destLng], 14);
         return;
@@ -314,7 +313,7 @@
 
       const center = (destLat != null && destLng != null) ? [destLat, destLng] : [13.4549, -16.5790];
       const map = L.map(container, { zoomControl: false, attributionControl: false }).setView(center, 14);
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
         maxZoom: 20,
         attribution: '© OpenStreetMap © CARTO'
       }).addTo(map);
@@ -330,12 +329,9 @@
       maps.set(orderNumber, map);
     }
 
-    // Update rider position across all open maps
     function updateRiderMarker(lat, lng) {
       currentPos = [lat, lng];
       maps.forEach((map, orderNumber) => {
-        // Remove old rider circles? Simplest: add new one each time (visual overlap is fine)
-        // Better: keep a layer reference. Let's do a simple approach with a stored marker.
         if (map._riderMarker) {
           map._riderMarker.setLatLng([lat, lng]);
         } else {
@@ -346,14 +342,13 @@
       });
     }
 
-    // Start watching GPS when at least one order is active (picked_up, in_transit, out_for_delivery)
     let watchId = null;
     let lastSent = 0;
     let activeOrderForGps = null;
 
     function startGps(orderNumber) {
       activeOrderForGps = orderNumber;
-      if (watchId !== null) return; // already watching
+      if (watchId !== null) return;
       if (!navigator.geolocation) {
         toast('GPS not supported on this device', 'error');
         return;
@@ -363,7 +358,7 @@
           const { latitude, longitude } = pos.coords;
           updateRiderMarker(latitude, longitude);
           const now = Date.now();
-          if (now - lastSent < 3000) return; // throttle 3s
+          if (now - lastSent < 3000) return;
           lastSent = now;
           try {
             await fetch(`/rider-auth/orders/${encodeURIComponent(orderNumber)}/location`, {
@@ -374,7 +369,6 @@
           } catch (_) {}
         },
         (err) => {
-          // Only surface once
           if (!window._gpsErrShown) {
             window._gpsErrShown = true;
             toast('GPS error: ' + err.message, 'error');
@@ -423,18 +417,18 @@
           el.innerHTML = '<div class="empty">No deliveries assigned yet.<br>Check back soon!</div>';
           return;
         }
-        // Destroy old maps before re-render
         maps.forEach(m => m.remove());
         maps.clear();
 
         el.innerHTML = orders.map(o => renderOrder(o)).join('');
 
-        // Init maps + GPS for active orders
         orders.forEach(o => {
           const isActive = ['accepted', 'picked_up', 'in_transit', 'out_for_delivery'].includes(o.status);
-          const destLat = o.status === 'accepted' ? o.pickup_lat : o.delivery_lat;
-          const destLng = o.status === 'accepted' ? o.pickup_lng : o.delivery_lng;
-          const destLabel = o.status === 'accepted' ? 'Pickup point' : 'Delivery address';
+          const destLat = o.status === 'accepted' ? (o.vendor_lat ?? o.pickup_lat) : o.delivery_lat;
+          const destLng = o.status === 'accepted' ? (o.vendor_lng ?? o.pickup_lng) : o.delivery_lng;
+          const destLabel = o.status === 'accepted'
+            ? (o.vendor_name ? 'Pickup: ' + o.vendor_name : 'Pickup point')
+            : 'Delivery address';
           if (isActive && destLat != null && destLng != null) {
             initMap(o.order_number, null, null, destLat, destLng, destLabel);
           }
@@ -442,11 +436,6 @@
             startGps(o.order_number);
           }
         });
-
-        // Update availability toggle if the rider data includes is_available
-        if (typeof orders[0] !== 'undefined') {
-          // No-op — we use the rider object from login for initial state
-        }
       } catch (err) {
         el.innerHTML = '<div class="empty">Could not load orders. Pull down to retry.</div>';
       }
@@ -477,7 +466,6 @@
            </div>`
         : '';
 
-           // Determine map destination: pickup (vendor shop) when accepted, delivery when picked up/out
       const isActive = ['accepted', 'picked_up', 'in_transit', 'out_for_delivery'].includes(status);
       const showPickupNav = ['accepted'].includes(status);
       const showDeliveryNav = ['picked_up', 'in_transit', 'out_for_delivery'].includes(status);
@@ -485,7 +473,6 @@
       const destLng = showPickupNav ? (o.vendor_lng ?? o.pickup_lng) : o.delivery_lng;
       const destAddr = showPickupNav ? (o.vendor_address ?? o.pickup_address) : o.delivery_address;
 
-      // Navigate URLs — Google Maps deep-link (works on Android/iOS/web)
       const navUrl = destLat != null && destLng != null
         ? `https://www.google.com/maps/dir/?api=1&destination=${destLat},${destLng}&travelmode=driving`
         : null;
@@ -527,6 +514,10 @@
         }
       }
 
+      const buyerHtml = o.customer_name
+        ? `<strong>${escapeHtml(o.customer_name)}</strong>${o.customer_phone ? ' · ' + escapeHtml(o.customer_phone) : ''}`
+        : escapeHtml(o.customer_phone || '—');
+
       return `
         <div class="order-card ${isDelivered ? 'delivered' : ''} ${isRejected ? 'rejected' : ''}">
           <div class="order-header">
@@ -539,7 +530,7 @@
 
           ${!isDelivered && !isCancelled ? `<div class="steps">${stepsHtml}</div>` : ''}
 
-                    <div class="addr-block">
+          <div class="addr-block">
             <div class="addr-label">📦 Pickup</div>
             <div class="addr-text">
               ${o.vendor_name ? `<strong>${escapeHtml(o.vendor_name)}</strong>${o.vendor_address ? ' · ' + escapeHtml(o.vendor_address) : ''}` : escapeHtml(o.pickup_address || '—')}
@@ -551,7 +542,7 @@
           </div>
           <div class="addr-block">
             <div class="addr-label">📞 Buyer</div>
-            <div class="addr-text">${escapeHtml(o.customer_phone || '—')}</div>
+            <div class="addr-text">${buyerHtml}</div>
           </div>
 
           ${itemsHtml}
@@ -687,7 +678,6 @@
       } catch (e) { toast(e.message, 'error'); }
     }
 
-    // Set initial toggle state from rider object (if present)
     (function initAvailability() {
       if (rider.is_available !== undefined) {
         document.getElementById('availToggle').checked = !!rider.is_available;

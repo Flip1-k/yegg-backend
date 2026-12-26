@@ -668,6 +668,10 @@
            </div>`
         : '';
 
+      const buyerHtml = o.customer_name
+        ? `<strong>${escapeHtml(o.customer_name)}</strong> · ${escapeHtml(o.customer_phone || '-')}`
+        : escapeHtml(o.customer_phone || '-');
+
       return `
         <div class="order-card">
           <div class="order-head">
@@ -682,7 +686,7 @@
           </div>
           <div class="order-body">
             <div><strong>Deliver to:</strong> ${escapeHtml(o.delivery_address || '-')}</div>
-            <div><strong>Buyer:</strong> ${escapeHtml(o.customer_phone || '-')}</div>
+            <div><strong>Buyer:</strong> ${buyerHtml}</div>
             <div><strong>Subtotal:</strong> ${money(o.subtotal_minor)}
               ${o.commission_bps_snapshot > 0
                 ? ` · Commission ${(o.commission_bps_snapshot/100).toFixed(2)}% (${money(o.commission_minor)}) · Payout <strong>${money(o.vendor_payout_minor)}</strong>`

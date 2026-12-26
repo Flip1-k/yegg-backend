@@ -183,12 +183,17 @@
             </div>
           `).join('');
 
+          const buyerLine = (order.customer_name || order.customer_phone)
+            ? `<div><strong>Buyer:</strong> ${order.customer_name ? (order.customer_phone ? order.customer_name + ' · ' + order.customer_phone : order.customer_name) : order.customer_phone}</div>`
+            : '';
+
           details.innerHTML = `
             ${cancelBanner}
             <div class="timeline">${eventsHtml || '<div class="event-meta">No events yet.</div>'}</div>
             <div class="addresses">
               <div><strong>Pickup:</strong> ${pickupLabel}</div>
               <div><strong>Delivery:</strong> ${order.deliveryAddress}</div>
+              ${buyerLine}
               <div class="nav-links">
                 <a class="nav-link blue" target="_blank" href="${gmapUrl(order.deliveryLat, order.deliveryLng, order.deliveryAddress)}">Navigate to Delivery</a>
                 <a class="nav-link green" target="_blank" href="${gmapUrl(order.vendor_lat ?? order.pickupLat, order.vendor_lng ?? order.pickupLng, pickupAddr)}">Navigate to Pickup</a>

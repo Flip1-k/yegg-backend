@@ -328,7 +328,7 @@ router.get('/orders/list', requireVendorAuth, async (req, res) => {
               vo.commission_minor, vo.vendor_payout_minor, vo.currency,
               vo.created_at, vo.updated_at,
               vo.cancellation_reason, vo.cancellation_code, vo.cancelled_by, vo.cancelled_at,
-              og.order_group_number, og.customer_phone, og.delivery_address,
+              og.order_group_number, og.customer_phone, og.customer_name, og.delivery_address,
               og.delivery_lat, og.delivery_lng, og.order_status AS group_status,
               COALESCE(
                 (SELECT json_agg(json_build_object(
@@ -491,15 +491,10 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       );
     }
 
-    // Update vendor_order: rejected + dispatch cancelled + reason fields
-    // Note: dispatch_status may be 'unassigned' or 'assigned' (if a rider was
-    // pre-assigned before the vendor acted). The state machine allows
-    // 'cancelled' from all active states.
     const newDispatch = (vo.dispatch_status === 'assigned') ? 'cancelled' : 'cancelled';
     try {
       assertDispatchTransition(vo.dispatch_status, newDispatch);
     } catch (e) {
-      // If dispatch already terminal, keep its value (shouldn't happen here)
       if (e instanceof StateTransitionError) {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: e.message, from: e.from, to: e.to });
@@ -519,7 +514,6 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       [newDispatch, reason_code || null, combined, vo.id]
     );
 
-    // Free the rider if one was assigned
     if (vo.rider_id) {
       const { rowCount: otherActive } = await client.query(
         `SELECT 1 FROM vendor_orders
@@ -540,14 +534,12 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       if (otherActive === 0 && otherLegacy === 0) {
         await client.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [vo.rider_id]);
       }
-      // Clear the rider link on this order
       await client.query(
         `UPDATE vendor_orders SET rider_id = NULL, rider_name = NULL, rider_phone = NULL WHERE id = $1`,
         [vo.id]
       );
     }
 
-    // Also clear mirror on legacy orders table (if this order also lives there)
     await client.query(
       `UPDATE orders
        SET status = 'cancelled', updated_at = NOW()
@@ -555,7 +547,6 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       [orderNumber]
     ).catch(() => {});
 
-    // If no active siblings remain in the order_group → cancel the group
     const { rows: active } = await client.query(
       `SELECT COUNT(*)::int AS n FROM vendor_orders
        WHERE order_group_id = $1
@@ -577,7 +568,6 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
 
     await client.query('COMMIT');
 
-    // Audit trail
     try {
       await addTrackingEvent(
         orderNumber,
@@ -589,7 +579,6 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       console.error('Vendor reject: addTrackingEvent failed', orderNumber, e.message);
     }
 
-    // Notify admin + order room
     const io = getIO();
     if (io) {
       io.to('admin_room').emit('dispatch_update', {
