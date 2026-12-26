@@ -1,9 +1,10 @@
 const express = require('express');
 const { createOrder, signTrackingToken } = require('../services/orderService');
+const { requireAdmin } = require('../middleware/requireAdmin');
 
 const router = express.Router();
 
-router.post('/create', async (req, res) => {
+router.post('/create', requireAdmin, async (req, res) => {
   try {
     const {
       customerPhone,

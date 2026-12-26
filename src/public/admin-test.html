@@ -13,6 +13,8 @@
     button { margin-top: 16px; width: 100%; padding: 12px; background: #1a1a2e; color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
     .result { margin-top: 16px; font-size: 13px; word-break: break-all; }
     .result a { color: #2563eb; display: block; margin-top: 8px; font-weight: 600; }
+    .hint { margin-top: 16px; font-size: 13px; color: #64748b; text-align: center; }
+    .hint a { color: #2563eb; font-weight: 600; text-decoration: none; }
   </style>
 </head>
 <body>
@@ -36,16 +38,25 @@
     <input id="desc" value="Small parcel" />
     <button onclick="create()">Create test order</button>
     <div class="result" id="result"></div>
+    <div class="hint">Admin only — <a href="/admin-login.html">sign in as admin</a> first.</div>
   </div>
 
   <script>
     async function create() {
       const result = document.getElementById('result');
+      const token = localStorage.getItem('admin_token');
+      if (!token) {
+        result.innerHTML = '<span style="color:#dc2626">Admin login required. <a href="/admin-login.html">Sign in →</a></span>';
+        return;
+      }
       result.innerHTML = 'Creating...';
       try {
         const res = await fetch('/admin-test/create', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token,
+          },
           body: JSON.stringify({
             customerPhone: document.getElementById('phone').value,
             pickupAddress: document.getElementById('pickup').value,
@@ -57,6 +68,10 @@
             description: document.getElementById('desc').value,
           }),
         });
+        if (res.status === 401 || res.status === 403) {
+          result.innerHTML = '<span style="color:#dc2626">Admin login required or expired. <a href="/admin-login.html">Sign in →</a></span>';
+          return;
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed');
         const trackUrl = '/track-map.html?order=' + encodeURIComponent(data.orderNumber) + '&sig=' + encodeURIComponent(data.sig);
