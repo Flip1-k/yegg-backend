@@ -366,6 +366,7 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
               vo.cancelled_by,
               vo.cancelled_at,
               og.customer_phone,
+              og.customer_name,
               og.pickup_address,
               og.delivery_address,
               '' AS description,

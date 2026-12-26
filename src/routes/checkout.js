@@ -6,6 +6,7 @@ const { optionalCustomerAuth } = require('../middleware/optionalCustomerAuth');
 const { idempotency } = require('../middleware/idempotency');
 const { performCheckout } = require('../services/checkoutService');
 const { getIO } = require('../socket');
+const { normalizePhone } = require('../services/authService');
 
 const router = express.Router();
 
@@ -13,13 +14,14 @@ const checkoutSchema = z.object({
   cart_id: z.string().uuid().optional(),
   delivery_address_id: z.number().int().positive().optional(),
   delivery_address: z.string().min(2).max(500).optional(),
-  delivery_lat: z.number().nullable().optional(),
-  delivery_lng: z.number().nullable().optional(),
+  delivery_lat: z.number().min(-90).max(90).nullable().optional(),
+  delivery_lng: z.number().min(-180).max(180).nullable().optional(),
   delivery_zone_id: z.number().int().positive().optional(),
+  customer_name: z.string().min(1).max(120).optional().nullable().or(z.literal('')),
   customer_phone: z.string().min(6).max(32).optional(),
   pickup_address: z.string().min(2).max(500).optional(),
-  pickup_lat: z.number().nullable().optional(),
-  pickup_lng: z.number().nullable().optional(),
+  pickup_lat: z.number().min(-90).max(90).nullable().optional(),
+  pickup_lng: z.number().min(-180).max(180).nullable().optional(),
   notes: z.string().max(500).optional(),
   idempotency_key: z.string().min(8).max(128).optional(),
 });
@@ -83,27 +85,35 @@ router.post('/', optionalCustomerAuth, idempotency('checkout'), async (req, res)
       if (rows[0]) deliveryFeeMinor = rows[0].fee_minor;
     }
 
-    // 5) Buyer phone
-    let customerPhone = body.customer_phone || null;
+    // 5) Buyer phone — normalize to E.164
+    let customerPhone = body.customer_phone ? normalizePhone(body.customer_phone) : null;
     if (!customerPhone && userId) {
       const { rows } = await pool.query('SELECT phone FROM users WHERE id = $1', [userId]);
       customerPhone = rows[0]?.phone || null;
     }
     if (!customerPhone) customerPhone = guestToken || 'unknown';
 
+    // 5b) Buyer name — optional; blank becomes null
+    const customerName = body.customer_name && body.customer_name.trim()
+      ? body.customer_name.trim()
+      : null;
+
     // 6) Run checkout in one transaction
+    // pickupAddress stays null — checkoutService derives it from the vendor(s)
+    // for single-vendor carts (falls back to 'Multi-vendor pickup' for multi-vendor).
     const result = await performCheckout({
       source: 'web',
       userId,
       guestToken,
       customerPhone,
+      customerName,
       items,
       deliveryAddress,
       deliveryLat,
       deliveryLng,
       deliveryFeeMinor,
       deliveryZoneId: body.delivery_zone_id || null,
-      pickupAddress: body.pickup_address || 'Multi-vendor pickup',
+      pickupAddress: body.pickup_address || null,
       pickupLat: body.pickup_lat ?? null,
       pickupLng: body.pickup_lng ?? null,
       notes: body.notes || null,
@@ -134,6 +144,8 @@ router.post('/', optionalCustomerAuth, idempotency('checkout'), async (req, res)
       total_minor: result.total_minor,
       currency: result.currency,
       delivery_otp: result.delivery_otp,
+      customer_name: result.order_group.customer_name,
+      customer_phone: result.order_group.customer_phone,
       vendor_orders: result.vendor_orders,
     });
   } catch (err) {

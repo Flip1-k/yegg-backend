@@ -2,7 +2,7 @@
 // Shared checkout logic — used by POST /checkout route and WhatsApp flow.
 // Runs the whole flow inside one transaction (BEGIN … COMMIT).
 //
-// performCheckout({ source, userId, guestToken, customerPhone, items, deliveryAddress, deliveryLat, deliveryLng, deliveryFeeMinor, deliveryZoneId, pickupAddress, pickupLat, pickupLng, notes, idempotencyKey })
+// performCheckout({ source, userId, guestToken, customerPhone, customerName, items, deliveryAddress, deliveryLat, deliveryLng, deliveryFeeMinor, deliveryZoneId, pickupAddress, pickupLat, pickupLng, notes, idempotencyKey })
 //
 // items: [{ product_id, quantity }]  — must be an array of cart-like items
 // Returns:
@@ -36,6 +36,7 @@ async function performCheckout(input) {
     userId = null,
     guestToken = null,
     customerPhone = null,
+    customerName = null,
     items = [],               // [{ product_id, quantity }]
     deliveryAddress = null,
     deliveryLat = null,
@@ -60,11 +61,12 @@ async function performCheckout(input) {
   try {
     await client.query('BEGIN');
 
-    // 1) Lock products + load details
+    // 1) Lock products + load details (incl. vendor shop info for pickup derivation)
     const productIds = items.map(i => i.product_id);
     const { rows: prodRows } = await client.query(
       `SELECT p.id, p.vendor_id, p.name, p.price, p.price_minor, p.available, p.stock_qty,
-              v.active AS v_active, v.commission_bps AS v_bps, v.name AS v_name
+              v.active AS v_active, v.commission_bps AS v_bps, v.name AS v_name,
+              v.address AS v_address, v.lat AS v_lat, v.lng AS v_lng
        FROM products p
        JOIN vendors v ON v.id = p.vendor_id
        WHERE p.id = ANY($1::int[])
@@ -92,6 +94,9 @@ async function performCheckout(input) {
         perVendor.set(p.vendor_id, {
           vendor_id: p.vendor_id,
           vendor_name: p.v_name,
+          vendor_address: p.v_address,
+          vendor_lat: p.v_lat,
+          vendor_lng: p.v_lng,
           commission_bps: p.v_bps,          // null = use platform default (resolved below)
           subtotal_minor: 0,
           items: [],
@@ -116,6 +121,19 @@ async function performCheckout(input) {
     }
     const totalMinor = subtotalMinor + (deliveryFeeMinor || 0);
 
+    // 3b) Derive group-level pickup from the vendor(s).
+    // Single-vendor cart → use that vendor's shop address/lat/lng.
+    // Multi-vendor cart → 'Multi-vendor pickup' (no single destination).
+    let groupPickupAddress = pickupAddress || 'Multi-vendor pickup';
+    let groupPickupLat = pickupLat ?? null;
+    let groupPickupLng = pickupLng ?? null;
+    if (!pickupAddress && perVendor.size === 1) {
+      const v = Array.from(perVendor.values())[0];
+      groupPickupAddress = v.vendor_address || v.vendor_name || 'Shop pickup';
+      groupPickupLat = v.vendor_lat ?? null;
+      groupPickupLng = v.vendor_lng ?? null;
+    }
+
     // 4) Create order_group
     const groupNumber = 'GRP-' + crypto.randomBytes(12).toString('hex');
     const deliveryOtpPlain = genOtp();
@@ -123,19 +141,19 @@ async function performCheckout(input) {
 
     const { rows: grpRows } = await client.query(
       `INSERT INTO order_groups (
-         order_group_number, customer_user_id, customer_phone,
+         order_group_number, customer_user_id, customer_phone, customer_name,
          pickup_address, delivery_address,
          pickup_lat, pickup_lng, delivery_lat, delivery_lng,
          delivery_zone_id, delivery_fee_minor, subtotal_minor, total_minor, currency,
          payment_status, order_status, source,
          idempotency_key, otp_delivery_hash
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'GMD','unpaid','awaiting_vendor',$14,$15,$16)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'GMD','unpaid','awaiting_vendor',$15,$16,$17)
        RETURNING *`,
       [
-        groupNumber, userId || null, customerPhone || guestToken || 'unknown',
-        pickupAddress || 'Multi-vendor pickup',
+        groupNumber, userId || null, customerPhone || guestToken || 'unknown', customerName,
+        groupPickupAddress,
         deliveryAddress,
-        pickupLat ?? null, pickupLng ?? null, deliveryLat ?? null, deliveryLng ?? null,
+        groupPickupLat, groupPickupLng, deliveryLat ?? null, deliveryLng ?? null,
         deliveryZoneId || null, deliveryFeeMinor || 0, subtotalMinor, totalMinor,
         source, idempotencyKey, deliveryOtpHash,
       ]
