@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const { requireAdmin } = require('../middleware/requireAdmin');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
@@ -567,6 +568,54 @@ router.get('/public/:slug', async (req, res) => {
   } catch (err) {
     console.error('Public shop error:', err.message);
     res.status(500).json({ error: 'Could not load shop' });
+  }
+});
+
+// ============================================================
+// Phase E prep — Admin: commission settings support
+// ============================================================
+
+// GET /vendor/admin/list — admin: list vendors with commission_bps (for the settings UI)
+router.get('/admin/list', requireAdmin, async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, name, slug, phone, active, is_open, commission_bps
+       FROM vendors ORDER BY name ASC`
+    );
+    res.json({ vendors: rows });
+  } catch (err) {
+    console.error('Admin vendor list error:', err.message);
+    res.status(500).json({ error: 'Could not load vendors' });
+  }
+});
+
+// PUT /vendor/admin/:vendorId/commission — admin sets per-vendor commission override.
+// body: { commission_bps: number (0..10000) | null }   (null = use platform default)
+router.put('/admin/:vendorId/commission', requireAdmin, async (req, res) => {
+  try {
+    const vendorId = Number(req.params.vendorId);
+    if (!Number.isInteger(vendorId)) return res.status(400).json({ error: 'Invalid vendorId' });
+
+    const { commission_bps } = req.body;
+    let val;
+    if (commission_bps === null || commission_bps === undefined) {
+      val = null; // reset to platform default
+    } else if (Number.isInteger(commission_bps) && commission_bps >= 0 && commission_bps <= 10000) {
+      val = commission_bps;
+    } else {
+      return res.status(400).json({ error: 'commission_bps must be integer 0..10000, or null' });
+    }
+
+    const { rows } = await pool.query(
+      `UPDATE vendors SET commission_bps = $1 WHERE id = $2
+       RETURNING id, name, slug, commission_bps`,
+      [val, vendorId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Vendor not found' });
+    res.json({ vendor: rows[0] });
+  } catch (err) {
+    console.error('Admin set vendor commission error:', err.message);
+    res.status(500).json({ error: 'Could not set commission' });
   }
 });
 

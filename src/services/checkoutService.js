@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const pool = require('../db/pool');
 const { toMinor } = require('../utils/money');
+const { getSetting } = require('./settingsService');
 
 function genOtp() {
   return String(crypto.randomInt(1000, 10000));
@@ -90,7 +91,7 @@ async function performCheckout(input) {
         perVendor.set(p.vendor_id, {
           vendor_id: p.vendor_id,
           vendor_name: p.v_name,
-          commission_bps: p.v_bps || 0,
+          commission_bps: p.v_bps,          // null = use platform default (resolved below)
           subtotal_minor: 0,
           items: [],
         });
@@ -101,9 +102,14 @@ async function performCheckout(input) {
     }
 
     // 3) Compute commission snapshot + subtotal
+    const defaultCommissionBps = Number(await getSetting('default_commission_bps', '0')) || 0;
     let subtotalMinor = 0;
     for (const v of perVendor.values()) {
-      v.commission_minor = Math.round((v.subtotal_minor * v.commission_bps) / 10000);
+      const effectiveBps = (v.commission_bps === null || v.commission_bps === undefined)
+        ? defaultCommissionBps
+        : v.commission_bps;
+      v.commission_bps = effectiveBps;
+      v.commission_minor = Math.round((v.subtotal_minor * effectiveBps) / 10000);
       v.vendor_payout_minor = v.subtotal_minor - v.commission_minor;
       subtotalMinor += v.subtotal_minor;
     }
