@@ -6,112 +6,345 @@
   <title>Yegg — Vendor Dashboard</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --line-strong: #cbd5e1;
+      --brand: #0f172a;
+      --brand-accent: #2563eb;
+      --accent: #f59e0b;
+      --ok: #16a34a;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #dc2626;
+      --bad-bg: #fee2e2;
+      --info: #1e40af;
+      --info-bg: #dbeafe;
+      --purple: #5b21b6;
+      --purple-bg: #ede9fe;
+      --teal: #155e75;
+      --teal-bg: #cffafe;
+      --radius: 14px;
+      --shadow-sm: 0 1px 2px rgba(15,23,42,0.06);
+      --shadow: 0 4px 16px rgba(15,23,42,0.06);
+      --shadow-lg: 0 12px 32px rgba(15,23,42,0.12);
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 20px; color: #0f172a; }
-    .wrap { max-width: 820px; margin: 0 auto; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    .top h1 { font-size: 20px; }
-    .btn { padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; background: #0f172a; color: #fff; }
-    .btn.secondary { background: #e2e8f0; color: #0f172a; }
-    .btn.green { background: #16a34a; color: #fff; }
-    .btn.red { background: #dc2626; color: #fff; }
-    .btn.blue { background: #2563eb; color: #fff; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-    .card h2 { font-size: 16px; margin-bottom: 10px; }
-    label { display: block; font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
-    input, textarea { width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .product { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .product-left { display: flex; align-items: center; gap: 12px; }
-    .thumb { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: #f1f5f9; border: 1px solid #e2e8f0; }
-    .thumb-placeholder { width: 52px; height: 52px; border-radius: 8px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #94a3b8; border: 1px solid #e2e8f0; }
-    .product small { color: #64748b; }
-    .badge { font-size: 11px; padding: 2px 8px; border-radius: 12px; background: #dcfce7; color: #166534; margin-left: 6px; }
-    .badge.off { background: #f1f5f9; color: #64748b; }
-    .msg { margin-top: 8px; font-size: 13px; }
-    .error { color: #dc2626; }
-    .ok { color: #16a34a; }
-    .shop-link { font-size: 13px; word-break: break-all; color: #2563eb; }
-    .preview-box { margin-top: 8px; display: flex; align-items: center; gap: 10px; }
-    .preview-img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: none; }
-    .status-pill { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
-    .s-awaiting_vendor  { background: #fef3c7; color: #92400e; }
-    .s-accepted         { background: #dbeafe; color: #1e40af; }
-    .s-preparing        { background: #cffafe; color: #155e75; }
-    .s-ready_for_pickup { background: #ede9fe; color: #5b21b6; }
-    .s-fulfilled        { background: #dcfce7; color: #166534; }
-    .s-rejected         { background: #fee2e2; color: #991b1b; }
-    .s-cancelled        { background: #f1f5f9; color: #64748b; }
-    .d-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #475569; }
-    .loc-buttons { display: flex; gap: 8px; margin-top: 8px; }
-    .loc-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-weight: 700; font-size: 12px; cursor: pointer; color: #0f172a; }
+    html, body { height: 100%; }
+    body {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 50px;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--brand-accent); }
 
-    /* Modal */
+    /* ---------- Topbar ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      box-shadow: var(--shadow);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px; background: var(--accent);
+      color: #0f172a; font-weight: 900; font-size: 20px;
+      display: grid; place-items: center;
+    }
+    .brand-name { font-weight: 800; font-size: 16px; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 11px; color: #cbd5e1; letter-spacing: 0.04em; text-transform: uppercase; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .btn-sm {
+      background: rgba(255,255,255,0.14); color: #fff; border: none;
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s;
+    }
+    .btn-sm:hover { background: rgba(255,255,255,0.24); }
+    .btn-sm.danger { background: rgba(220,38,38,0.85); }
+    .btn-sm.danger:hover { background: rgba(220,38,38,1); }
+
+    /* ---------- Layout ---------- */
+    .wrap { max-width: 1100px; margin: 20px auto 0; padding: 0 20px; }
+    .kpi-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface); border-radius: var(--radius); padding: 14px 16px;
+      box-shadow: var(--shadow-sm); border: 1px solid var(--line);
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+    .kpi-value { font-size: 22px; font-weight: 800; margin-top: 4px; letter-spacing: -0.5px; }
+    .kpi-value.ok { color: var(--ok); }
+    .kpi-value.warn { color: var(--warn); }
+    .kpi-value.info { color: var(--info); }
+
+    .card {
+      background: var(--surface); border-radius: var(--radius);
+      border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+      padding: 18px; margin-bottom: 16px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; gap: 12px; flex-wrap: wrap; }
+    .card-head h2 { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
+    .card-head .count { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    /* ---------- Buttons ---------- */
+    .btn {
+      background: var(--brand); color: #fff; border: none; border-radius: 8px;
+      padding: 9px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
+      font-family: inherit; transition: transform 0.1s, box-shadow 0.15s;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { box-shadow: var(--shadow); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn.secondary { background: #e2e8f0; color: var(--ink); }
+    .btn.secondary:hover { background: #cbd5e1; }
+    .btn.green { background: var(--ok); }
+    .btn.red { background: var(--bad); }
+    .btn.blue { background: var(--brand-accent); }
+    .btn.sm { padding: 6px 10px; font-size: 12px; }
+    .btn-full { width: 100%; justify-content: center; margin-top: 12px; }
+
+    /* ---------- Shop card ---------- */
+    .shop-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .shop-info { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+    .shop-info strong { color: var(--ink); }
+    .shop-link { font-size: 12px; word-break: break-all; }
+    .open-toggle-wrap { display: flex; align-items: center; gap: 10px; }
+    .open-toggle-label { font-size: 12px; font-weight: 700; }
+    .open-toggle-label.open { color: var(--ok); }
+    .open-toggle-label.closed { color: var(--muted); }
+    .switch {
+      position: relative; display: inline-block; width: 46px; height: 26px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0; background: #cbd5e1;
+      border-radius: 999px; transition: 0.2s;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px;
+      background: #fff; border-radius: 50%; transition: 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .switch input:checked + .slider { background: var(--ok); }
+    .switch input:checked + .slider:before { transform: translateX(20px); }
+
+    /* ---------- Order cards ---------- */
+    .order-card {
+      border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+      margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .order-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+    .order-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+    .order-num { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; word-break: break-all; }
+    .order-time { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .pill { display: inline-block; font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+    .pill-v-awaiting_vendor { background: var(--warn-bg); color: var(--warn); }
+    .pill-v-accepted { background: var(--info-bg); color: var(--info); }
+    .pill-v-preparing { background: var(--teal-bg); color: var(--teal); }
+    .pill-v-ready_for_pickup { background: var(--purple-bg); color: var(--purple); }
+    .pill-v-fulfilled { background: var(--ok-bg); color: #166534; }
+    .pill-v-rejected { background: var(--bad-bg); color: var(--bad); }
+    .pill-v-cancelled { background: #f1f5f9; color: #475569; }
+    .pill-d { background: #f1f5f9; color: #475569; font-size: 10px; padding: 3px 8px; border-radius: 999px; font-weight: 700; }
+
+    .order-body { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+    .order-body strong { color: var(--ink); }
+
+    .items-list { margin-top: 8px; padding: 10px 12px; background: #f8fafc; border-radius: 8px; }
+    .items-label { font-size: 10px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .item-row { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
+    .item-row .qty { font-weight: 800; color: var(--info); margin-right: 6px; }
+    .item-row .total { color: var(--muted); font-weight: 600; }
+
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .terminal-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+    /* ---------- Product form ---------- */
+    label { display: block; font-size: 12px; font-weight: 700; margin: 10px 0 4px; color: var(--ink-2); }
+    input[type="text"], input[type="number"], textarea {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px;
+      font-size: 13px; font-family: inherit; color: var(--ink); background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    textarea { resize: vertical; min-height: 60px; }
+    input:focus, textarea:focus {
+      outline: none; border-color: var(--brand-accent);
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .preview-box { margin-top: 8px; display: flex; align-items: center; gap: 10px; }
+    .preview-img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-strong); display: none; }
+    .msg { margin-top: 8px; font-size: 12px; font-weight: 600; }
+    .msg.ok { color: var(--ok); }
+    .msg.error { color: var(--bad); }
+
+    /* ---------- Product list ---------- */
+    .product-toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .product-toolbar input[type="text"] { flex: 1; min-width: 180px; }
+    .product-toolbar select { padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px; background: #fff; }
+    .product-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px;
+      transition: border-color 0.15s;
+    }
+    .product-row:hover { border-color: var(--line-strong); }
+    .thumb { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: #f1f5f9; border: 1px solid var(--line); flex-shrink: 0; }
+    .thumb-placeholder { width: 52px; height: 52px; border-radius: 8px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #94a3b8; border: 1px solid var(--line); flex-shrink: 0; }
+    .product-info { flex: 1; min-width: 0; }
+    .product-name { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .product-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .badge-visible { background: var(--ok-bg); color: #166534; }
+    .badge-hidden { background: #f1f5f9; color: #475569; }
+    .stock-badge { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+    .stock-ok { background: var(--ok-bg); color: #166534; }
+    .stock-low { background: var(--warn-bg); color: var(--warn); }
+    .stock-out { background: var(--bad-bg); color: var(--bad); }
+    .stock-unknown { background: #f1f5f9; color: #475569; }
+
+    .stock-controls { display: flex; align-items: center; gap: 4px; }
+    .stock-stepper {
+      display: inline-flex; align-items: center; border: 1px solid var(--line-strong);
+      border-radius: 8px; overflow: hidden; background: #fff;
+    }
+    .stock-stepper button {
+      width: 28px; height: 28px; border: none; background: #f8fafc;
+      cursor: pointer; font-weight: 800; font-size: 14px; color: var(--ink-2);
+    }
+    .stock-stepper button:hover { background: #e2e8f0; }
+    .stock-stepper input {
+      width: 48px; border: none; text-align: center; font-weight: 700;
+      font-size: 13px; padding: 5px 0; background: #fff; outline: none;
+      font-family: inherit; color: var(--ink);
+    }
+    .product-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+    /* ---------- Modal (Edit Shop) ---------- */
     .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
     .modal-bg.show { display: flex; }
     .modal { background: #fff; width: 100%; max-width: 560px; border-radius: 16px; overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; }
-    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #e2e8f0; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
     .modal-body { padding: 16px; overflow-y: auto; }
-    .modal-foot { padding: 12px 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; gap: 8px; }
+    .modal-foot { padding: 12px 16px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
     .modal-close { border: none; background: #f1f5f9; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; }
     #editShopMap { height: 280px; width: 100%; border-radius: 10px; margin-top: 8px; display: none; }
+    .loc-buttons { display: flex; gap: 8px; margin-top: 8px; }
+    .loc-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; font-weight: 700; font-size: 12px; cursor: pointer; color: var(--ink); }
 
-    /* OTP modal */
-    .otp-big { font-size: 42px; font-weight: 900; letter-spacing: 10px; text-align: center; color: #16a34a; margin: 16px 0; font-family: ui-monospace, monospace; }
+    /* ---------- OTP modal ---------- */
+    .otp-big { font-size: 42px; font-weight: 900; letter-spacing: 10px; text-align: center; color: var(--ok); margin: 16px 0; font-family: ui-monospace, monospace; }
+
+    /* ---------- Toast ---------- */
+    .toast-host { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
+    .toast {
+      background: var(--brand); color: #fff; padding: 12px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; box-shadow: var(--shadow-lg);
+      max-width: 320px; animation: slide-in 0.18s ease-out;
+    }
+    .toast.error { background: var(--bad); }
+    .toast.ok { background: var(--ok); }
+    @keyframes slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    @media (max-width: 640px) {
+      .form-row { grid-template-columns: 1fr; }
+      .product-row { flex-wrap: wrap; }
+      .product-actions { width: 100%; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="top">
-      <h1 id="shopTitle">Vendor Dashboard</h1>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="logo">Y</div>
       <div>
-        <button class="btn secondary" onclick="logout()">Logout</button>
+        <div class="brand-name" id="shopTitle">Vendor Dashboard</div>
+        <div class="brand-sub">Yegg — Shop Console</div>
       </div>
+    </div>
+    <div class="topbar-right">
+      <button class="btn-sm danger" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">Delivered Orders</div><div class="kpi-value ok" id="kpiDelivered">—</div></div>
+      <div class="kpi"><div class="kpi-label">Gross (Delivered)</div><div class="kpi-value" id="kpiGross">—</div></div>
+      <div class="kpi"><div class="kpi-label">Commission</div><div class="kpi-value warn" id="kpiCommission">—</div></div>
+      <div class="kpi"><div class="kpi-label">Net Payout</div><div class="kpi-value info" id="kpiPayout">—</div></div>
     </div>
 
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h2 style="margin:0;">Your Shop</h2>
-        <button class="btn" onclick="openEditShop()">✏️ Edit Shop</button>
+      <div class="card-head">
+        <h2>Your Shop</h2>
+        <div class="open-toggle-wrap">
+          <span class="open-toggle-label open" id="openLabel">OPEN</span>
+          <label class="switch">
+            <input type="checkbox" id="openToggle" onchange="toggleOpen()">
+            <span class="slider"></span>
+          </label>
+          <button class="btn secondary sm" onclick="openEditShop()">✏️ Edit Shop</button>
+        </div>
       </div>
-      <div id="shopInfo" style="font-size:13px;color:#334155;"></div>
+      <div id="shopInfo" class="shop-info"></div>
       <div style="margin-top:8px;">
-        <strong style="font-size:13px;">Public Store Link:</strong><br />
+        <strong style="font-size:12px;">Public Store Link:</strong><br />
         <a id="shopLink" class="shop-link" href="#" target="_blank"></a>
       </div>
     </div>
 
     <div class="card">
-      <h2>Your Orders</h2>
-      <div id="vendorOrders" style="margin-top:8px;">Loading...</div>
+      <div class="card-head">
+        <h2>Your Orders</h2>
+        <span class="count" id="orderCount">—</span>
+      </div>
+      <div id="vendorOrders"><div style="padding:20px;color:var(--muted);font-size:13px;">Loading…</div></div>
     </div>
 
     <div class="card">
-      <h2 id="formTitle">Add Product</h2>
+      <div class="card-head">
+        <h2 id="formTitle">Add Product</h2>
+      </div>
       <input type="hidden" id="editId" />
-      <div class="row">
+      <div class="form-row">
         <div>
           <label>Name</label>
-          <input id="pName" placeholder="e.g. 5kg Bag of Rice" />
+          <input id="pName" type="text" placeholder="e.g. 5kg Bag of Rice" />
         </div>
         <div>
-          <label>Price (GMD / currency)</label>
+          <label>Price (GMD)</label>
           <input id="pPrice" type="number" step="0.01" placeholder="650" />
         </div>
       </div>
-      <label>Description</label>
-      <textarea id="pDesc" rows="2" placeholder="Optional description"></textarea>
+      <div class="form-row">
+        <div>
+          <label>Stock quantity</label>
+          <input id="pStock" type="number" step="1" min="0" placeholder="e.g. 10" />
+        </div>
+        <div>
+          <label>Description</label>
+          <input id="pDesc" type="text" placeholder="Optional" />
+        </div>
+      </div>
 
-      <label>Upload Product Image (from phone/PC)</label>
+      <label>Product image</label>
       <input id="pImageFile" type="file" accept="image/*" onchange="handleFileUpload(event)" />
-
-      <label>Or paste Image URL</label>
-      <input id="pImage" placeholder="https://..." />
-
+      <input id="pImage" type="text" placeholder="https://… (or upload above)" style="margin-top:6px;" />
       <div class="preview-box">
         <img id="previewImg" class="preview-img" alt="Preview" />
-        <button class="btn secondary" type="button" id="clearImgBtn" style="display:none;padding:4px 8px;font-size:12px;" onclick="clearImage()">Remove image</button>
+        <button class="btn secondary sm" type="button" id="clearImgBtn" style="display:none;" onclick="clearImage()">Remove image</button>
       </div>
 
       <div style="margin-top:12px; display:flex; gap:8px;">
@@ -122,8 +355,21 @@
     </div>
 
     <div class="card">
-      <h2>Your Products</h2>
-      <div id="productList" style="margin-top:8px;">Loading...</div>
+      <div class="card-head">
+        <h2>Your Products</h2>
+        <span class="count" id="productCount">—</span>
+      </div>
+      <div class="product-toolbar">
+        <input id="productSearch" type="text" placeholder="Search products…" oninput="renderProducts()" />
+        <select id="productFilter" onchange="renderProducts()">
+          <option value="all">All</option>
+          <option value="in">In stock</option>
+          <option value="low">Low stock (≤3)</option>
+          <option value="out">Out of stock</option>
+          <option value="hidden">Hidden</option>
+        </select>
+      </div>
+      <div id="productList"><div style="padding:20px;color:var(--muted);font-size:13px;">Loading…</div></div>
     </div>
   </div>
 
@@ -136,23 +382,21 @@
       </div>
       <div class="modal-body">
         <label>Shop Name</label>
-        <input id="eName" />
-        <div class="row">
-          <div><label>Phone</label><input id="ePhone" placeholder="+220..." /></div>
-          <div><label>WhatsApp</label><input id="eWhatsapp" placeholder="+220..." /></div>
+        <input id="eName" type="text" />
+        <div class="form-row">
+          <div><label>Phone</label><input id="ePhone" type="text" placeholder="+220…" /></div>
+          <div><label>WhatsApp</label><input id="eWhatsapp" type="text" placeholder="+220…" /></div>
         </div>
         <label>Address</label>
-        <input id="eAddress" placeholder="Bakau New Town" />
-
+        <input id="eAddress" type="text" placeholder="Bakau New Town" />
         <div class="loc-buttons">
           <button type="button" class="loc-btn" onclick="useShopCurrentLocation()">📍 Use Current Location</button>
           <button type="button" class="loc-btn" onclick="toggleShopMap()">🗺️ Pick on Map</button>
         </div>
         <div id="editShopMap"></div>
-
-        <div class="row">
-          <div><label>Latitude</label><input id="eLat" placeholder="13.4785" /></div>
-          <div><label>Longitude</label><input id="eLng" placeholder="-16.6810" /></div>
+        <div class="form-row">
+          <div><label>Latitude</label><input id="eLat" type="text" placeholder="13.4785" /></div>
+          <div><label>Longitude</label><input id="eLng" type="text" placeholder="-16.6810" /></div>
         </div>
         <div id="editShopMsg" class="msg"></div>
       </div>
@@ -171,7 +415,7 @@
         <button class="modal-close" onclick="closeOtpModal()">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size:13px;color:#475569;">Show this 4-digit code to the rider when they collect the order. <strong>It is shown only once.</strong></p>
+        <p style="font-size:13px;color:#475569;">Show this 4-digit code to the rider when they collect the order. <strong>Shown only once.</strong></p>
         <div class="otp-big" id="otpCode">----</div>
         <p style="font-size:12px;color:#64748b;">Order: <span id="otpOrder"></span></p>
       </div>
@@ -181,52 +425,95 @@
     </div>
   </div>
 
+  <div class="toast-host" id="toastHost"></div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.0.0/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
+    // ============================================================
+    // Auth
+    // ============================================================
     const token = localStorage.getItem('yegg_vendor_token');
     const vendorRaw = localStorage.getItem('yegg_vendor');
     if (!token || !vendorRaw) window.location.href = '/vendor.html';
-    let vendor = JSON.parse(vendorRaw);
-
-    let mapPick = null;
-    let mapPickMarker = null;
-    let mapPickLatLng = null;
-
-    function renderShopInfo() {
-      document.getElementById('shopTitle').textContent = vendor.name + ' — Dashboard';
-      document.getElementById('shopInfo').innerHTML = `
-        <div><strong>Slug:</strong> ${vendor.slug}</div>
-        <div><strong>Phone:</strong> ${vendor.phone || '-'}</div>
-        <div><strong>WhatsApp:</strong> ${vendor.whatsapp || '-'}</div>
-        <div><strong>Address:</strong> ${vendor.address || '-'}</div>
-        <div><strong>Location:</strong> ${vendor.lat && vendor.lng ? `${Number(vendor.lat).toFixed(5)}, ${Number(vendor.lng).toFixed(5)}` : 'Not set'}</div>
-      `;
-      const link = window.location.origin + '/shop.html?vendor=' + vendor.slug;
-      const shopLinkEl = document.getElementById('shopLink');
-      shopLinkEl.textContent = link;
-      shopLinkEl.href = link;
-    }
-    renderShopInfo();
-
-    const socket = io();
-    socket.emit('join_admin');
-    socket.on('dispatch_update', () => loadVendorOrders());
-    socket.on('order_status', () => loadVendorOrders());
+    let vendor = JSON.parse(vendorRaw || '{}');
 
     function authHeaders() {
       return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
     }
-
     function logout() {
       localStorage.removeItem('yegg_vendor_token');
       localStorage.removeItem('yegg_vendor');
       window.location.href = '/vendor.html';
     }
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function toast(msg, kind = '') {
+      const host = document.getElementById('toastHost');
+      const el = document.createElement('div');
+      el.className = 'toast ' + kind;
+      el.textContent = msg;
+      host.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3200);
+    }
+    function money(minor) {
+      return (Number(minor || 0) / 100).toFixed(2) + ' GMD';
+    }
 
-    // ---- Edit Shop Modal (unchanged) ----
+    // ============================================================
+    // Shop info + open/closed toggle
+    // ============================================================
+    function renderShopInfo() {
+      document.getElementById('shopTitle').textContent = (vendor.name || 'Shop') + ' — Dashboard';
+      document.getElementById('shopInfo').innerHTML = `
+        <div><strong>Slug:</strong> ${escapeHtml(vendor.slug)}</div>
+        <div><strong>Phone:</strong> ${escapeHtml(vendor.phone || '-')}</div>
+        <div><strong>WhatsApp:</strong> ${escapeHtml(vendor.whatsapp || '-')}</div>
+        <div><strong>Address:</strong> ${escapeHtml(vendor.address || '-')}</div>
+        <div><strong>Location:</strong> ${vendor.lat && vendor.lng ? Number(vendor.lat).toFixed(5) + ', ' + Number(vendor.lng).toFixed(5) : 'Not set'}</div>
+      `;
+      const link = window.location.origin + '/shop.html?vendor=' + vendor.slug;
+      const shopLinkEl = document.getElementById('shopLink');
+      shopLinkEl.textContent = link;
+      shopLinkEl.href = link;
+
+      const isOpen = vendor.is_open !== false;
+      document.getElementById('openToggle').checked = isOpen;
+      const lbl = document.getElementById('openLabel');
+      lbl.textContent = isOpen ? 'OPEN' : 'CLOSED';
+      lbl.className = 'open-toggle-label ' + (isOpen ? 'open' : 'closed');
+    }
+    renderShopInfo();
+
+    async function toggleOpen() {
+      const isOpen = document.getElementById('openToggle').checked;
+      try {
+        const res = await fetch('/vendor/me', {
+          method: 'PUT',
+          headers: authHeaders(),
+          body: JSON.stringify({ is_open: isOpen }),
+        });
+        const data = await res.json();
+        if (!res.ok) { toast(data.error || 'Could not update', 'error'); document.getElementById('openToggle').checked = !isOpen; return; }
+        vendor = { ...vendor, ...data.vendor };
+        localStorage.setItem('yegg_vendor', JSON.stringify(vendor));
+        renderShopInfo();
+        toast(isOpen ? 'Shop is now OPEN' : 'Shop is now CLOSED', 'ok');
+      } catch (e) {
+        toast(e.message, 'error');
+        document.getElementById('openToggle').checked = !isOpen;
+      }
+    }
+
+    // ============================================================
+    // Edit shop modal
+    // ============================================================
+    let mapPick = null, mapPickMarker = null;
     function openEditShop() {
       document.getElementById('eName').value = vendor.name || '';
       document.getElementById('ePhone').value = vendor.phone || '';
@@ -238,9 +525,7 @@
       document.getElementById('editShopMap').style.display = 'none';
       document.getElementById('editShopModal').classList.add('show');
     }
-    function closeEditShop() {
-      document.getElementById('editShopModal').classList.remove('show');
-    }
+    function closeEditShop() { document.getElementById('editShopModal').classList.remove('show'); }
     function toggleShopMap() {
       const box = document.getElementById('editShopMap');
       if (box.style.display === 'block') { box.style.display = 'none'; return; }
@@ -252,7 +537,6 @@
         L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(mapPick);
         mapPick.on('click', (e) => {
           const { lat, lng } = e.latlng;
-          mapPickLatLng = { lat, lng };
           if (mapPickMarker) mapPickMarker.setLatLng([lat, lng]);
           else mapPickMarker = L.marker([lat, lng]).addTo(mapPick);
           document.getElementById('eLat').value = lat.toFixed(6);
@@ -264,29 +548,21 @@
       setTimeout(() => mapPick.invalidateSize(), 60);
     }
     function useShopCurrentLocation() {
-      if (!navigator.geolocation) { alert('Geolocation not supported'); return; }
+      if (!navigator.geolocation) { toast('Geolocation not supported', 'error'); return; }
       navigator.geolocation.getCurrentPosition(async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
         document.getElementById('eLat').value = lat.toFixed(6);
         document.getElementById('eLng').value = lng.toFixed(6);
         try {
           const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
           const j = await r.json();
           if (j && j.display_name) document.getElementById('eAddress').value = j.display_name;
-        } catch (e) {
-          if (!document.getElementById('eAddress').value) {
-            document.getElementById('eAddress').value = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
-          }
-        }
-      }, (err) => alert('Location error: ' + err.message), { enableHighAccuracy: true });
+        } catch (_) {}
+      }, (err) => toast('Location error: ' + err.message, 'error'), { enableHighAccuracy: true });
     }
     async function saveShopDetails() {
       const msg = document.getElementById('editShopMsg');
-      msg.className = 'msg';
-      msg.textContent = 'Saving...';
-      const latVal = document.getElementById('eLat').value;
-      const lngVal = document.getElementById('eLng').value;
+      msg.className = 'msg'; msg.textContent = 'Saving…';
       try {
         const res = await fetch('/vendor/me', {
           method: 'PUT',
@@ -296,25 +572,33 @@
             phone: document.getElementById('ePhone').value.trim(),
             whatsapp: document.getElementById('eWhatsapp').value.trim(),
             address: document.getElementById('eAddress').value.trim(),
-            lat: latVal ? parseFloat(latVal) : null,
-            lng: lngVal ? parseFloat(lngVal) : null,
+            lat: document.getElementById('eLat').value ? parseFloat(document.getElementById('eLat').value) : null,
+            lng: document.getElementById('eLng').value ? parseFloat(document.getElementById('eLng').value) : null,
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to save');
-        vendor = data.vendor;
+        if (!res.ok) throw new Error(data.error || 'Failed');
+        vendor = { ...vendor, ...data.vendor };
         localStorage.setItem('yegg_vendor', JSON.stringify(vendor));
         renderShopInfo();
-        msg.className = 'msg ok';
-        msg.textContent = 'Shop details updated ✓';
+        msg.className = 'msg ok'; msg.textContent = 'Shop details updated ✓';
         setTimeout(closeEditShop, 600);
       } catch (err) {
-        msg.className = 'msg error';
-        msg.textContent = err.message;
+        msg.className = 'msg error'; msg.textContent = err.message;
       }
     }
 
-    // ---- Orders (new vendor_orders model) ----
+    // ============================================================
+    // Socket
+    // ============================================================
+    const socket = io();
+    socket.emit('join_admin');
+    socket.on('dispatch_update', () => { loadVendorOrders(); });
+    socket.on('order_status', () => { loadVendorOrders(); });
+
+    // ============================================================
+    // Orders
+    // ============================================================
     const V_STATUS_FLOW = {
       awaiting_vendor:  { accept: true, reject: true },
       accepted:         { preparing: true },
@@ -325,81 +609,110 @@
       cancelled:        {},
     };
 
+    let allOrders = [];
+
     async function loadVendorOrders() {
       const el = document.getElementById('vendorOrders');
-      if (!el) return;
       try {
         const res = await fetch('/vendor/orders/list', { headers: authHeaders() });
         if (res.status === 401) { logout(); return; }
         if (!res.ok) { el.textContent = 'Could not load orders'; return; }
         const data = await res.json();
-        const orders = data.orders || [];
-        if (!orders.length) {
-          el.innerHTML = '<div style="font-size:13px;color:#64748b;">No orders yet.</div>';
-          return;
-        }
-        el.innerHTML = orders.map(o => renderOrderCard(o)).join('');
-      } catch (err) {
-        el.textContent = 'Error loading orders';
-      }
+        allOrders = data.orders || [];
+        renderOrders();
+        updateKpis();
+      } catch (_) { el.textContent = 'Error loading orders'; }
     }
 
-    function money(minor, currency) {
-      const n = Number(minor || 0) / 100;
-      return n.toFixed(2) + ' ' + (currency || 'GMD');
+    function updateKpis() {
+      const delivered = allOrders.filter(o => o.vendor_status === 'fulfilled');
+      const gross = delivered.reduce((s, o) => s + Number(o.subtotal_minor || 0), 0);
+      const commission = delivered.reduce((s, o) => s + Number(o.commission_minor || 0), 0);
+      const payout = delivered.reduce((s, o) => s + Number(o.vendor_payout_minor || 0), 0);
+      document.getElementById('kpiDelivered').textContent = delivered.length;
+      document.getElementById('kpiGross').textContent = money(gross);
+      document.getElementById('kpiCommission').textContent = money(commission);
+      document.getElementById('kpiPayout').textContent = money(payout);
+      document.getElementById('orderCount').textContent = allOrders.length + ' total';
+    }
+
+    function renderOrders() {
+      const el = document.getElementById('vendorOrders');
+      if (!allOrders.length) {
+        el.innerHTML = '<div style="padding:20px;color:var(--muted);font-size:13px;">No orders yet.</div>';
+        return;
+      }
+      el.innerHTML = allOrders.map(o => renderOrderCard(o)).join('');
     }
 
     function renderOrderCard(o) {
       const vs = o.vendor_status || 'awaiting_vendor';
       const ds = o.dispatch_status || 'unassigned';
       const flow = V_STATUS_FLOW[vs] || {};
-      const isTerminal = ['fulfilled','rejected','cancelled'].includes(vs);
+      const isTerminal = ['fulfilled', 'rejected', 'cancelled'].includes(vs);
+
       const actions = [];
-      if (flow.accept)   actions.push(`<button class="btn green" onclick="acceptOrder('${o.order_number}', this)">✅ Accept</button>`);
-      if (flow.reject)   actions.push(`<button class="btn red" onclick="rejectOrder('${o.order_number}', this)">❌ Reject</button>`);
-      if (flow.preparing) actions.push(`<button class="btn blue" onclick="markPreparing('${o.order_number}', this)">👨‍🍳 Preparing</button>`);
-      if (flow.ready)    actions.push(`<button class="btn" onclick="markReady('${o.order_number}', this)">📦 Ready for pickup</button>`);
+      if (flow.accept)    actions.push(`<button class="btn green sm" onclick="acceptOrder('${escapeHtml(o.order_number)}', this)">✅ Accept</button>`);
+      if (flow.reject)    actions.push(`<button class="btn red sm" onclick="rejectOrder('${escapeHtml(o.order_number)}', this)">❌ Reject</button>`);
+      if (flow.preparing) actions.push(`<button class="btn blue sm" onclick="markPreparing('${escapeHtml(o.order_number)}', this)">👨‍🍳 Preparing</button>`);
+      if (flow.ready)     actions.push(`<button class="btn sm" onclick="markReady('${escapeHtml(o.order_number)}', this)">📦 Ready for pickup</button>`);
+
+      const itemsHtml = (o.items && o.items.length)
+        ? `<div class="items-list">
+             <div class="items-label">Items</div>
+             ${o.items.map(it => `
+               <div class="item-row">
+                 <span><span class="qty">${it.quantity}×</span>${escapeHtml(it.name)}</span>
+                 <span class="total">${money(it.line_total_minor)}</span>
+               </div>`).join('')}
+           </div>`
+        : '';
 
       return `
-        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-top:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:14px;">${o.order_number}</strong>
+        <div class="order-card">
+          <div class="order-head">
+            <div>
+              <div class="order-num">${escapeHtml(o.order_number || '')}</div>
+              <div class="order-time">${o.created_at ? new Date(o.created_at).toLocaleString() : ''}</div>
+            </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <span class="status-pill s-${vs}">${vs.replace(/_/g,' ')}</span>
-              <span class="d-pill">${ds.replace(/_/g,' ')}</span>
+              <span class="pill pill-v-${vs}">${vs.replace(/_/g, ' ')}</span>
+              <span class="pill pill-d">${ds.replace(/_/g, ' ')}</span>
             </div>
           </div>
-          <div style="font-size:13px;color:#334155;margin-top:6px;"><strong>Deliver to:</strong> ${o.delivery_address || '-'}</div>
-          <div style="font-size:13px;color:#334155;"><strong>Buyer:</strong> ${o.customer_phone || '-'}</div>
-          <div style="font-size:13px;color:#334155;"><strong>Subtotal:</strong> ${money(o.subtotal_minor, o.currency)}
-            ${o.commission_bps_snapshot > 0 ? ` · Commission ${(o.commission_bps_snapshot/100).toFixed(2)}% (${money(o.commission_minor, o.currency)}) · Payout ${money(o.vendor_payout_minor, o.currency)}` : ''}
+          <div class="order-body">
+            <div><strong>Deliver to:</strong> ${escapeHtml(o.delivery_address || '-')}</div>
+            <div><strong>Buyer:</strong> ${escapeHtml(o.customer_phone || '-')}</div>
+            <div><strong>Subtotal:</strong> ${money(o.subtotal_minor)}
+              ${o.commission_bps_snapshot > 0
+                ? ` · Commission ${(o.commission_bps_snapshot/100).toFixed(2)}% (${money(o.commission_minor)}) · Payout <strong>${money(o.vendor_payout_minor)}</strong>`
+                : ''}
+            </div>
+            ${o.rider_name ? `<div><strong>Rider:</strong> ${escapeHtml(o.rider_name)}${o.rider_lat ? ` · GPS ${Number(o.rider_lat).toFixed(4)}, ${Number(o.rider_lng).toFixed(4)}` : ''}</div>` : ''}
           </div>
-          ${o.rider_name ? `<div style="font-size:13px;color:#2563eb;margin-top:4px;">Rider: ${o.rider_name}${o.rider_lat ? ` · Live GPS: ${Number(o.rider_lat).toFixed(4)}, ${Number(o.rider_lng).toFixed(4)}` : ''}</div>` : ''}
-          ${actions.length ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">${actions.join('')}</div>` : ''}
-          ${isTerminal && !actions.length ? `<div style="margin-top:8px;font-size:12px;color:#94a3b8;">Order ${vs}.</div>` : ''}
+          ${itemsHtml}
+          <div class="actions">
+            ${actions.join('')}
+            <button class="btn secondary sm" onclick="copyAddress('${escapeHtml((o.delivery_address || '').replace(/'/g, "\\'"))}')">📋 Copy address</button>
+          </div>
+          ${isTerminal && !actions.length ? `<div class="terminal-note">Order ${vs}.</div>` : ''}
         </div>
       `;
     }
 
-    async function callVendorAction(orderNumber, path, buttonEl) {
-      if (buttonEl) buttonEl.disabled = true;
+    async function callVendorAction(orderNumber, path, btnEl) {
+      if (btnEl) btnEl.disabled = true;
       try {
         const res = await fetch(`/vendor/orders/${encodeURIComponent(orderNumber)}/${path}`, {
           method: 'POST',
           headers: authHeaders(),
         });
         const data = await res.json();
-        if (res.status === 409) {
-          alert(`Cannot do that yet: ${data.error || 'invalid transition'}`);
-          return;
-        }
+        if (res.status === 409) { toast(data.error || 'Invalid transition', 'error'); return null; }
         if (!res.ok) throw new Error(data.error || 'Failed');
         return data;
-      } catch (err) {
-        alert(err.message);
-      } finally {
-        if (buttonEl) buttonEl.disabled = false;
-      }
+      } catch (err) { toast(err.message, 'error'); return null; }
+      finally { if (btnEl) btnEl.disabled = false; }
     }
 
     async function acceptOrder(orderNumber, btn) {
@@ -408,42 +721,43 @@
       if (data.pickup_otp) {
         showOtpModal(data.pickup_otp, orderNumber);
       } else {
-        alert(data.note || 'Already accepted.');
+        toast(data.note || 'Already accepted', 'ok');
       }
       loadVendorOrders();
     }
-
     async function rejectOrder(orderNumber, btn) {
       if (!confirm('Reject this order? Stock will be restored.')) return;
       const data = await callVendorAction(orderNumber, 'reject', btn);
-      if (data) loadVendorOrders();
+      if (data) { toast('Order rejected', 'ok'); loadVendorOrders(); }
     }
-
     async function markPreparing(orderNumber, btn) {
       const data = await callVendorAction(orderNumber, 'preparing', btn);
-      if (data) loadVendorOrders();
+      if (data) { toast('Preparing', 'ok'); loadVendorOrders(); }
     }
-
     async function markReady(orderNumber, btn) {
       const data = await callVendorAction(orderNumber, 'ready', btn);
-      if (data) loadVendorOrders();
+      if (data) { toast('Ready for pickup', 'ok'); loadVendorOrders(); }
     }
 
-    // ---- OTP modal ----
     function showOtpModal(code, orderNumber) {
       document.getElementById('otpCode').textContent = code;
       document.getElementById('otpOrder').textContent = orderNumber;
       document.getElementById('otpModal').classList.add('show');
     }
-    function closeOtpModal() {
-      document.getElementById('otpModal').classList.remove('show');
+    function closeOtpModal() { document.getElementById('otpModal').classList.remove('show'); }
+
+    async function copyAddress(text) {
+      try { await navigator.clipboard.writeText(text || ''); toast('Address copied', 'ok'); }
+      catch (_) { toast('Could not copy', 'error'); }
     }
 
-    // ---- Products (unchanged) ----
+    // ============================================================
+    // Products — form
+    // ============================================================
     function updatePreview(src) {
       const img = document.getElementById('previewImg');
       const clearBtn = document.getElementById('clearImgBtn');
-      if (src) { img.src = src; img.style.display = 'block'; clearBtn.style.display = 'inline-block'; }
+      if (src) { img.src = src; img.style.display = 'block'; clearBtn.style.display = 'inline-flex'; }
       else { img.src = ''; img.style.display = 'none'; clearBtn.style.display = 'none'; }
     }
     function clearImage() {
@@ -464,8 +778,7 @@
           else if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
           const canvas = document.createElement('canvas');
           canvas.width = w; canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
           const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
           document.getElementById('pImage').value = dataUrl;
           updatePreview(dataUrl);
@@ -474,13 +787,13 @@
       };
       reader.readAsDataURL(file);
     }
-    document.getElementById('pImage').addEventListener('input', (e) => {
-      updatePreview(e.target.value.trim());
-    });
+    document.getElementById('pImage').addEventListener('input', (e) => updatePreview(e.target.value.trim()));
+
     function resetForm() {
       document.getElementById('editId').value = '';
       document.getElementById('pName').value = '';
       document.getElementById('pPrice').value = '';
+      document.getElementById('pStock').value = '';
       document.getElementById('pDesc').value = '';
       document.getElementById('pImage').value = '';
       document.getElementById('pImageFile').value = '';
@@ -490,54 +803,18 @@
       document.getElementById('cancelBtn').style.display = 'none';
       document.getElementById('msg').textContent = '';
     }
-    async function loadProducts() {
-      const list = document.getElementById('productList');
-      const res = await fetch('/vendor/products', { headers: authHeaders() });
-      if (res.status === 401) { logout(); return; }
-      const data = await res.json();
-      const products = data.products || [];
-      if (!products.length) {
-        list.innerHTML = '<div style="font-size:13px;color:#64748b;">No products yet.</div>';
-        return;
-      }
-      list.innerHTML = products.map(p => `
-        <div class="product">
-          <div class="product-left">
-            ${p.image_url ? `<img class="thumb" src="${p.image_url}" alt="" />` : `<div class="thumb-placeholder">No img</div>`}
-            <div>
-              <div style="font-weight:600;font-size:14px;">${p.name}
-                <span class="badge ${p.available ? '' : 'off'}">${p.available ? 'Available' : 'Hidden'}</span>
-              </div>
-              <small>${p.price} GMD ${p.description ? '· ' + p.description : ''}</small>
-            </div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn secondary" onclick='editProduct(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Edit</button>
-            <button class="btn secondary" onclick="deleteProduct(${p.id})">Delete</button>
-          </div>
-        </div>
-      `).join('');
-    }
-    function editProduct(p) {
-      document.getElementById('editId').value = p.id;
-      document.getElementById('pName').value = p.name;
-      document.getElementById('pPrice').value = p.price;
-      document.getElementById('pDesc').value = p.description || '';
-      document.getElementById('pImage').value = p.image_url || '';
-      updatePreview(p.image_url || '');
-      document.getElementById('formTitle').textContent = 'Edit Product';
-      document.getElementById('saveBtn').textContent = 'Update Product';
-      document.getElementById('cancelBtn').style.display = 'inline-block';
-    }
+
     async function saveProduct() {
       const msg = document.getElementById('msg');
       msg.className = 'msg';
       const editId = document.getElementById('editId').value;
+      const stockRaw = document.getElementById('pStock').value;
       const payload = {
         name: document.getElementById('pName').value.trim(),
         price: parseFloat(document.getElementById('pPrice').value),
         description: document.getElementById('pDesc').value.trim(),
         image_url: document.getElementById('pImage').value.trim(),
+        stock_qty: stockRaw === '' ? 0 : parseInt(stockRaw, 10),
       };
       if (!payload.name || isNaN(payload.price)) {
         msg.className = 'msg error';
@@ -547,15 +824,12 @@
       try {
         const url = editId ? '/vendor/products/' + editId : '/vendor/products';
         const method = editId ? 'PUT' : 'POST';
-        const res = await fetch(url, {
-          method,
-          headers: authHeaders(),
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(payload) });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to save');
+        if (!res.ok) throw new Error(data.error || 'Failed');
         msg.className = 'msg ok';
         msg.textContent = editId ? 'Product updated.' : 'Product added.';
+        toast(editId ? 'Product updated' : 'Product added', 'ok');
         resetForm();
         loadProducts();
       } catch (err) {
@@ -563,15 +837,133 @@
         msg.textContent = err.message;
       }
     }
+
+    // ============================================================
+    // Products — list + stock stepper
+    // ============================================================
+    let allProducts = [];
+
+    async function loadProducts() {
+      const res = await fetch('/vendor/products', { headers: authHeaders() });
+      if (res.status === 401) { logout(); return; }
+      const data = await res.json();
+      allProducts = data.products || [];
+      renderProducts();
+    }
+
+    function renderProducts() {
+      const list = document.getElementById('productList');
+      const q = (document.getElementById('productSearch').value || '').trim().toLowerCase();
+      const filter = document.getElementById('productFilter').value;
+
+      let products = allProducts;
+      if (q) products = products.filter(p => (p.name || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
+      if (filter === 'in')     products = products.filter(p => (p.stock_qty || 0) > 3);
+      if (filter === 'low')    products = products.filter(p => (p.stock_qty || 0) > 0 && (p.stock_qty || 0) <= 3);
+      if (filter === 'out')    products = products.filter(p => (p.stock_qty || 0) === 0);
+      if (filter === 'hidden') products = products.filter(p => !p.available);
+
+      document.getElementById('productCount').textContent = allProducts.length + ' products';
+
+      if (!products.length) {
+        list.innerHTML = '<div style="padding:20px;color:var(--muted);font-size:13px;">No products match.</div>';
+        return;
+      }
+
+      list.innerHTML = products.map(p => {
+        const sq = p.stock_qty;
+        const stockClass = sq === null || sq === undefined ? 'stock-unknown'
+                         : sq === 0 ? 'stock-out'
+                         : sq <= 3 ? 'stock-low'
+                         : 'stock-ok';
+        const stockText = sq === null || sq === undefined ? 'not set'
+                        : sq === 0 ? 'Out of stock'
+                        : sq <= 3 ? 'Low: ' + sq
+                        : sq + ' in stock';
+        return `
+          <div class="product-row">
+            ${p.image_url ? `<img class="thumb" src="${escapeHtml(p.image_url)}" alt="" />`
+                          : `<div class="thumb-placeholder">No img</div>`}
+            <div class="product-info">
+              <div class="product-name">
+                ${escapeHtml(p.name)}
+                <span class="badge ${p.available ? 'badge-visible' : 'badge-hidden'}">${p.available ? 'Visible' : 'Hidden'}</span>
+              </div>
+              <div class="product-meta">${Number(p.price).toFixed(2)} GMD ${p.description ? '· ' + escapeHtml(p.description) : ''}</div>
+              <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="stock-badge ${stockClass}">${stockText}</span>
+                <div class="stock-stepper">
+                  <button onclick="adjustStock(${p.id}, -1)">−</button>
+                  <input type="number" min="0" step="1" value="${sq ?? 0}" onchange="setStock(${p.id}, this.value)" />
+                  <button onclick="adjustStock(${p.id}, 1)">+</button>
+                </div>
+              </div>
+            </div>
+            <div class="product-actions">
+              <button class="btn secondary sm" onclick="toggleProductVisible(${p.id}, ${p.available ? 'false' : 'true'})">${p.available ? 'Hide' : 'Show'}</button>
+              <button class="btn secondary sm" onclick='editProduct(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Edit</button>
+              <button class="btn secondary sm" onclick="deleteProduct(${p.id})">Del</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function setStock(productId, value) {
+      const n = parseInt(value, 10);
+      if (isNaN(n) || n < 0) { toast('Stock must be 0 or more', 'error'); return; }
+      try {
+        const res = await fetch('/vendor/products/' + productId, {
+          method: 'PUT', headers: authHeaders(),
+          body: JSON.stringify({ stock_qty: n }),
+        });
+        if (!res.ok) throw new Error('Failed');
+        toast('Stock set to ' + n, 'ok');
+        await loadProducts();
+      } catch (e) { toast('Could not update stock', 'error'); }
+    }
+    async function adjustStock(productId, delta) {
+      const p = allProducts.find(x => x.id === productId);
+      if (!p) return;
+      const next = Math.max(0, (p.stock_qty || 0) + delta);
+      await setStock(productId, next);
+    }
+    async function toggleProductVisible(productId, nextAvailable) {
+      try {
+        const res = await fetch('/vendor/products/' + productId, {
+          method: 'PUT', headers: authHeaders(),
+          body: JSON.stringify({ available: nextAvailable }),
+        });
+        if (!res.ok) throw new Error('Failed');
+        toast(nextAvailable ? 'Product shown' : 'Product hidden', 'ok');
+        await loadProducts();
+      } catch (e) { toast('Could not update', 'error'); }
+    }
+    function editProduct(p) {
+      document.getElementById('editId').value = p.id;
+      document.getElementById('pName').value = p.name;
+      document.getElementById('pPrice').value = p.price;
+      document.getElementById('pStock').value = p.stock_qty ?? 0;
+      document.getElementById('pDesc').value = p.description || '';
+      document.getElementById('pImage').value = p.image_url || '';
+      updatePreview(p.image_url || '');
+      document.getElementById('formTitle').textContent = 'Edit Product';
+      document.getElementById('saveBtn').textContent = 'Update Product';
+      document.getElementById('cancelBtn').style.display = 'inline-flex';
+      window.scrollTo({ top: document.getElementById('formTitle').getBoundingClientRect().top + window.scrollY - 60, behavior: 'smooth' });
+    }
     async function deleteProduct(id) {
       if (!confirm('Delete this product?')) return;
       await fetch('/vendor/products/' + id, { method: 'DELETE', headers: authHeaders() });
+      toast('Product deleted', 'ok');
       loadProducts();
     }
 
+    // ---------- Boot ----------
     loadProducts();
     loadVendorOrders();
     setInterval(loadVendorOrders, 15000);
+    setInterval(loadProducts, 30000);
   </script>
 </body>
 </html>
