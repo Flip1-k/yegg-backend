@@ -62,8 +62,16 @@ async function cancelOne(vo) {
       );
     }
 
+       // Propagate to dispatch_status too (state machine allows cancelled from all active states)
     await client.query(
-      `UPDATE vendor_orders SET vendor_status = 'cancelled' WHERE id = $1`,
+      `UPDATE vendor_orders
+       SET vendor_status = 'cancelled',
+           dispatch_status = 'cancelled',
+           cancellation_code = 'vendor_timeout',
+           cancellation_reason = 'Vendor did not respond within 10 minutes',
+           cancelled_by = 'system',
+           cancelled_at = NOW()
+       WHERE id = $1`,
       [fresh.id]
     );
 
@@ -98,9 +106,15 @@ async function cancelOne(vo) {
          AND vendor_status NOT IN ('rejected', 'cancelled', 'fulfilled')`,
       [fresh.order_group_id]
     );
-    if (active[0].n === 0) {
+        if (active[0].n === 0) {
       await client.query(
-        `UPDATE order_groups SET order_status = 'cancelled' WHERE id = $1`,
+        `UPDATE order_groups
+         SET order_status = 'cancelled',
+             cancellation_code = 'vendor_timeout',
+             cancellation_reason = 'Vendor did not respond within 10 minutes',
+             cancelled_by = 'system',
+             cancelled_at = NOW()
+         WHERE id = $1`,
         [fresh.order_group_id]
       );
     }

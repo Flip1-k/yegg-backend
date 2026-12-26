@@ -33,15 +33,18 @@ const VENDOR_STATUS_TRANSITIONS = {
   cancelled:        [],
 };
 
+// Cancellation is allowed from every active dispatch state.
+// 'cancelled' is terminal — no outbound transitions.
 const DISPATCH_STATUS_TRANSITIONS = {
-  unassigned:       ['assigned'],
-  assigned:         ['accepted', 'rejected', 'unassigned'],
-  accepted:         ['picked_up', 'rejected', 'unassigned'],
-  rejected:         ['unassigned'],
-  picked_up:        ['in_transit'],
-  in_transit:       ['out_for_delivery'],
-  out_for_delivery: ['delivered'],
+  unassigned:       ['assigned', 'cancelled'],
+  assigned:         ['accepted', 'rejected', 'unassigned', 'cancelled'],
+  accepted:         ['picked_up', 'rejected', 'unassigned', 'cancelled'],
+  rejected:         ['unassigned', 'cancelled'],
+  picked_up:        ['in_transit', 'cancelled'],
+  in_transit:       ['out_for_delivery', 'cancelled'],
+  out_for_delivery: ['delivered', 'cancelled'],
   delivered:        [],
+  cancelled:        [],
 };
 
 const LEGACY_ORDER_STATUS_TRANSITIONS = {

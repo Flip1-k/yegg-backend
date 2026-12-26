@@ -188,7 +188,7 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
 
     if (!order && !vo) return res.status(404).json({ error: 'Order not found' });
 
-    // Busy guard — block assignment if rider has any other active delivery.
+    // Busy guard - block assignment if rider has any other active delivery.
     // Check both new-model vendor_orders and legacy orders.
     const busyNew = await pool.query(
       `SELECT 1 FROM vendor_orders
@@ -220,7 +220,7 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
       );
     }
 
-    // Write tracking event unconditionally — tracking_events FK to orders dropped (migration 005)
+    // Write tracking event unconditionally - tracking_events FK to orders dropped (migration 005)
     await addTrackingEvent(
       orderNumber,
       (order && order.status) || 'pending',
@@ -228,23 +228,26 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
       `Assigned to rider ${rider.name}`
     );
 
-    // Mirror vendor_orders (if present)
-    if (vo) {
-      try {
-        assertDispatchTransition(vo.dispatch_status, 'assigned');
-      } catch (e) {
-        if (e instanceof StateTransitionError) {
-          return res.status(409).json({ error: e.message, from: e.from, to: e.to });
-        }
-        throw e;
-      }
-      await pool.query(
-        `UPDATE vendor_orders
-         SET rider_id = $1, rider_name = $2, assignment_status = 'assigned', dispatch_status = 'assigned'
-         WHERE id = $3`,
-        [rider.id, rider.name, vo.id]
-      );
+      // Mirror vendor_orders (if present)
+if (vo) {
+  if (['cancelled', 'rejected', 'fulfilled'].includes(vo.vendor_status)) {
+    return res.status(409).json({ error: `Cannot assign - order is ${vo.vendor_status}` });
+  }
+  try {
+    assertDispatchTransition(vo.dispatch_status, 'assigned');
+  } catch (e) {
+    if (e instanceof StateTransitionError) {
+      return res.status(409).json({ error: e.message, from: e.from, to: e.to });
     }
+    throw e;
+  }
+  await pool.query(
+    `UPDATE vendor_orders
+     SET rider_id = $1, rider_name = $2, assignment_status = 'assigned', dispatch_status = 'assigned'
+     WHERE id = $3`,
+    [rider.id, rider.name, vo.id]
+  );
+}
 
     // Mark rider busy (not available for new assignments until delivery / reject / cancel)
     await pool.query(`UPDATE riders SET is_available = FALSE WHERE id = $1`, [rider.id]);
@@ -353,10 +356,15 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
       [req.rider.id]
     );
 
-    const { rows: newModel } = await pool.query(
+        const { rows: newModel } = await pool.query(
       `SELECT vo.order_number,
               vo.dispatch_status AS status,
               vo.assignment_status,
+              vo.vendor_status,
+              vo.cancellation_reason,
+              vo.cancellation_code,
+              vo.cancelled_by,
+              vo.cancelled_at,
               og.customer_phone,
               og.pickup_address,
               og.delivery_address,
@@ -422,14 +430,17 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
 
     if (!order && !vo) return res.status(404).json({ error: 'Order not found or not assigned to you' });
 
-    if (decision === 'accepted') {
+       if (decision === 'accepted') {
+      if (vo && ['cancelled', 'rejected', 'fulfilled'].includes(vo.vendor_status)) {
+        return res.status(409).json({ error: `Order was ${vo.vendor_status} - cannot accept` });
+      }
       if (order) {
         await pool.query(
           `UPDATE orders SET assignment_status = 'accepted', updated_at = NOW() WHERE order_number = $1`,
           [orderNumber]
         );
       }
-      // Tracking event unconditional — works for new-model-only orders too
+      // Tracking event unconditional - works for new-model-only orders too
       await addTrackingEvent(
         orderNumber,
         (order && order.status) || 'pending',
@@ -455,12 +466,12 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
           [orderNumber]
         );
       }
-      // Tracking event unconditional — works for new-model-only orders too
+      // Tracking event unconditional - works for new-model-only orders too
       await addTrackingEvent(
         orderNumber,
         (order && order.status) || 'pending',
         (order && order.pickup_address) || '',
-        `${req.rider.name} rejected delivery — needs reassignment`
+        `${req.rider.name} rejected delivery - needs reassignment`
       );
       if (vo) {
         try {
@@ -474,7 +485,7 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
           [vo.id]
         );
       }
-      // Free the rider — they gave the job back
+      // Free the rider - they gave the job back
       await pool.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [req.rider.id]);
     }
 
@@ -571,7 +582,7 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
       );
     }
 
-    // Tracking event unconditional — works for new-model-only orders too
+    // Tracking event unconditional - works for new-model-only orders too
     await addTrackingEvent(
       orderNumber,
       status,
@@ -640,7 +651,7 @@ router.post('/orders/:orderNumber/pickup-otp', requireRiderAuth, async (req, res
     );
     const vo = voRows[0];
     if (!vo) return res.status(404).json({ error: 'Order not assigned to you' });
-    if (!vo.otp_pickup_hash) return res.status(409).json({ error: 'No pickup OTP set yet — vendor must accept first' });
+    if (!vo.otp_pickup_hash) return res.status(409).json({ error: 'No pickup OTP set yet - vendor must accept first' });
 
     const ok = await bcrypt.compare(otp, vo.otp_pickup_hash);
     if (!ok) return res.status(403).json({ error: 'Incorrect pickup OTP' });
@@ -662,7 +673,7 @@ router.post('/orders/:orderNumber/pickup-otp', requireRiderAuth, async (req, res
       `UPDATE orders SET status = 'picked_up', updated_at = NOW() WHERE order_number = $1`,
       [orderNumber]
     );
-    await addTrackingEvent(orderNumber, 'picked_up', '', 'Pickup OTP verified — rider collected order');
+    await addTrackingEvent(orderNumber, 'picked_up', '', 'Pickup OTP verified - rider collected order');
 
     const io = getIO();
     if (io) {
@@ -724,7 +735,7 @@ router.post('/orders/:orderNumber/delivery-otp', requireRiderAuth, async (req, r
       `UPDATE orders SET status = 'delivered', updated_at = NOW() WHERE order_number = $1`,
       [orderNumber]
     );
-    await addTrackingEvent(orderNumber, 'delivered', '', 'Delivery OTP verified — order delivered');
+    await addTrackingEvent(orderNumber, 'delivered', '', 'Delivery OTP verified - order delivered');
 
     // Free the rider if no other active deliveries
     const active = await pool.query(

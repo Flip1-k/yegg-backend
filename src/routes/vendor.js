@@ -8,7 +8,9 @@ const pool = require('../db/pool');
 const { jwtSecret } = require('../config/env');
 const { requireVendorAuth } = require('../middleware/auth');
 const { toMinor } = require('../utils/money');
-const { assertVendorTransition, StateTransitionError } = require('../domain/orderStateMachine');
+const { assertVendorTransition, assertDispatchTransition, StateTransitionError } = require('../domain/orderStateMachine');
+const { getIO } = require('../socket');
+const { addTrackingEvent } = require('../services/orderService');
 
 const router = express.Router();
 
@@ -325,6 +327,7 @@ router.get('/orders/list', requireVendorAuth, async (req, res) => {
               vo.rider_lat, vo.rider_lng, vo.subtotal_minor, vo.commission_bps_snapshot,
               vo.commission_minor, vo.vendor_payout_minor, vo.currency,
               vo.created_at, vo.updated_at,
+              vo.cancellation_reason, vo.cancellation_code, vo.cancelled_by, vo.cancelled_at,
               og.order_group_number, og.customer_phone, og.delivery_address,
               og.delivery_lat, og.delivery_lng, og.order_status AS group_status,
               COALESCE(
@@ -421,10 +424,39 @@ router.post('/orders/:orderNumber/accept', requireVendorAuth, async (req, res) =
 
 // POST /vendor/orders/:orderNumber/reject
 //   awaiting_vendor -> rejected   (restores stock)
+//   Now also captures a cancellation reason (code + optional text),
+//   propagates dispatch_status='cancelled', frees the rider, and writes
+//   cancellation audit fields to both vendor_orders and order_groups.
+const rejectReasonCodes = ['out_of_stock', 'shop_closed', 'item_unavailable', 'customer_request', 'other'];
+const REASON_LABELS = {
+  out_of_stock: 'Out of stock',
+  shop_closed: 'Shop closed',
+  item_unavailable: 'Item unavailable',
+  customer_request: 'Customer requested',
+  other: 'Other',
+};
+
+const rejectSchema = z.object({
+  reason_code: z.enum(rejectReasonCodes).optional().nullable(),
+  reason_text: z.string().max(500).optional().nullable(),
+});
+
 router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) => {
   const client = await pool.connect();
   try {
     const { orderNumber } = req.params;
+    const parsed = rejectSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      await client.release();
+      return res.status(400).json({ error: 'Invalid reason payload', details: parsed.error.issues });
+    }
+    const { reason_code, reason_text } = parsed.data;
+
+    const label = reason_code ? (REASON_LABELS[reason_code] || reason_code) : 'Vendor cancelled';
+    const combined = reason_text
+      ? `${label} — ${reason_text}`
+      : label;
+
     await client.query('BEGIN');
 
     const { rows } = await client.query(
@@ -444,6 +476,7 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       throw e;
     }
 
+    // Restore stock
     const { rows: items } = await client.query(
       'SELECT product_id, quantity FROM order_items WHERE vendor_order_id = $1',
       [vo.id]
@@ -458,13 +491,135 @@ router.post('/orders/:orderNumber/reject', requireVendorAuth, async (req, res) =
       );
     }
 
+    // Update vendor_order: rejected + dispatch cancelled + reason fields
+    // Note: dispatch_status may be 'unassigned' or 'assigned' (if a rider was
+    // pre-assigned before the vendor acted). The state machine allows
+    // 'cancelled' from all active states.
+    const newDispatch = (vo.dispatch_status === 'assigned') ? 'cancelled' : 'cancelled';
+    try {
+      assertDispatchTransition(vo.dispatch_status, newDispatch);
+    } catch (e) {
+      // If dispatch already terminal, keep its value (shouldn't happen here)
+      if (e instanceof StateTransitionError) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: e.message, from: e.from, to: e.to });
+      }
+      throw e;
+    }
+
     await client.query(
-      `UPDATE vendor_orders SET vendor_status = 'rejected' WHERE id = $1`,
-      [vo.id]
+      `UPDATE vendor_orders
+       SET vendor_status = 'rejected',
+           dispatch_status = $1,
+           cancellation_code = $2,
+           cancellation_reason = $3,
+           cancelled_by = 'vendor',
+           cancelled_at = NOW()
+       WHERE id = $4`,
+      [newDispatch, reason_code || null, combined, vo.id]
     );
+
+    // Free the rider if one was assigned
+    if (vo.rider_id) {
+      const { rowCount: otherActive } = await client.query(
+        `SELECT 1 FROM vendor_orders
+         WHERE rider_id = $1
+           AND dispatch_status IN ('assigned','accepted','picked_up','in_transit','out_for_delivery')
+           AND id <> $2
+         LIMIT 1`,
+        [vo.rider_id, vo.id]
+      );
+      const { rowCount: otherLegacy } = await client.query(
+        `SELECT 1 FROM orders
+         WHERE rider_id = $1
+           AND status NOT IN ('delivered','cancelled')
+           AND order_number <> $2
+         LIMIT 1`,
+        [vo.rider_id, orderNumber]
+      );
+      if (otherActive === 0 && otherLegacy === 0) {
+        await client.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [vo.rider_id]);
+      }
+      // Clear the rider link on this order
+      await client.query(
+        `UPDATE vendor_orders SET rider_id = NULL, rider_name = NULL, rider_phone = NULL WHERE id = $1`,
+        [vo.id]
+      );
+    }
+
+    // Also clear mirror on legacy orders table (if this order also lives there)
+    await client.query(
+      `UPDATE orders
+       SET status = 'cancelled', updated_at = NOW()
+       WHERE order_number = $1`,
+      [orderNumber]
+    ).catch(() => {});
+
+    // If no active siblings remain in the order_group → cancel the group
+    const { rows: active } = await client.query(
+      `SELECT COUNT(*)::int AS n FROM vendor_orders
+       WHERE order_group_id = $1
+         AND vendor_status NOT IN ('rejected', 'cancelled', 'fulfilled')`,
+      [vo.order_group_id]
+    );
+    if (active[0].n === 0) {
+      await client.query(
+        `UPDATE order_groups
+         SET order_status = 'cancelled',
+             cancellation_code = $1,
+             cancellation_reason = $2,
+             cancelled_by = 'vendor',
+             cancelled_at = NOW()
+         WHERE id = $3`,
+        [reason_code || null, combined, vo.order_group_id]
+      );
+    }
+
     await client.query('COMMIT');
 
-    res.json({ ok: true, vendor_status: 'rejected', stock_restored: items.length });
+    // Audit trail
+    try {
+      await addTrackingEvent(
+        orderNumber,
+        'cancelled',
+        '',
+        `Vendor cancelled — ${combined}`
+      );
+    } catch (e) {
+      console.error('Vendor reject: addTrackingEvent failed', orderNumber, e.message);
+    }
+
+    // Notify admin + order room
+    const io = getIO();
+    if (io) {
+      io.to('admin_room').emit('dispatch_update', {
+        orderNumber,
+        status: 'cancelled',
+        reason: 'vendor_reject',
+        cancellation_reason: combined,
+      });
+      io.to(`order:${orderNumber}`).emit('order_status', {
+        order: orderNumber,
+        status: 'cancelled',
+        reason: 'vendor_reject',
+        cancellation_reason: combined,
+      });
+      if (vo.rider_id) {
+        io.to('admin_room').emit('rider_availability', {
+          riderId: vo.rider_id,
+          name: vo.rider_name || '',
+          isAvailable: true,
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      vendor_status: 'rejected',
+      dispatch_status: newDispatch,
+      stock_restored: items.length,
+      cancellation_reason: combined,
+    });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('Vendor reject error:', err.message);
