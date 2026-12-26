@@ -119,7 +119,9 @@
       }
       grid.innerHTML = currentProducts.map(p => {
         const qty = cartProductQty.get(p.id) || 0;
-        const out = p.stock_qty !== undefined ? p.stock_qty <= 0 : false;
+                const out = (p.stock_qty !== undefined && p.stock_qty !== null)
+          ? p.stock_qty <= 0
+          : !p.available;
         return `
           <div class="product-card">
             ${qty > 0 ? `<div class="in-cart-badge">${qty} in cart</div>` : ''}

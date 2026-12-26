@@ -114,6 +114,7 @@ router.post('/login', async (req, res) => {
         address: vendor.address,
         lat: vendor.lat,
         lng: vendor.lng,
+        is_open: vendor.is_open,
       },
       token,
     });
@@ -126,7 +127,7 @@ router.post('/login', async (req, res) => {
 // ---------- Profile ----------
 router.get('/me', requireVendorAuth, async (req, res) => {
   const result = await pool.query(
-    `SELECT id, name, slug, phone, whatsapp, address, lat, lng, active, created_at
+    `SELECT id, name, slug, phone, whatsapp, address, lat, lng, active, is_open, created_at
      FROM vendors WHERE id = $1`,
     [req.vendor.id]
   );
@@ -141,6 +142,7 @@ const updateVendorSchema = z.object({
   address: z.string().max(300).optional().nullable(),
   lat: z.number().optional().nullable(),
   lng: z.number().optional().nullable(),
+  is_open: z.boolean().optional(),
 });
 
 router.put('/me', requireVendorAuth, async (req, res) => {
@@ -176,9 +178,10 @@ router.put('/me', requireVendorAuth, async (req, res) => {
          whatsapp = $4,
          address = $5,
          lat = $6,
-         lng = $7
-       WHERE id = $8
-       RETURNING id, name, slug, phone, whatsapp, address, lat, lng, active, created_at`,
+         lng = $7,
+         is_open = $8
+       WHERE id = $9
+       RETURNING id, name, slug, phone, whatsapp, address, lat, lng, active, is_open, created_at`,
       [
         newName,
         newSlug,
@@ -187,6 +190,7 @@ router.put('/me', requireVendorAuth, async (req, res) => {
         d.address !== undefined ? (d.address || null) : v.address,
         d.lat !== undefined ? d.lat : v.lat,
         d.lng !== undefined ? d.lng : v.lng,
+        d.is_open !== undefined ? d.is_open : v.is_open,
         req.vendor.id,
       ]
     );
@@ -205,6 +209,7 @@ const productSchema = z.object({
   price: z.number().nonnegative(),
   image_url: z.string().max(500000).optional().or(z.literal('')),
   available: z.boolean().optional(),
+  stock_qty: z.number().int().min(0).optional(),
 });
 
 router.get('/products', requireVendorAuth, async (req, res) => {
@@ -222,13 +227,13 @@ router.post('/products', requireVendorAuth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid product', details: parsed.error.issues });
     }
 
-    const { name, description, price, image_url, available } = parsed.data;
+    const { name, description, price, image_url, available, stock_qty } = parsed.data;
     const priceMinor = toMinor(price);
 
     const result = await pool.query(
-      `INSERT INTO products (vendor_id, name, description, price, price_minor, image_url, available)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [req.vendor.id, name, description || null, price, priceMinor, image_url || null, available ?? true]
+      `INSERT INTO products (vendor_id, name, description, price, price_minor, image_url, available, stock_qty)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [req.vendor.id, name, description || null, price, priceMinor, image_url || null, available ?? true, stock_qty ?? 0]
     );
     res.status(201).json({ product: result.rows[0] });
   } catch (err) {
@@ -266,8 +271,9 @@ router.put('/products/:id', requireVendorAuth, async (req, res) => {
          price = $3,
          price_minor = $4,
          image_url = $5,
-         available = $6
-       WHERE id = $7 AND vendor_id = $8
+         available = $6,
+         stock_qty = $7
+       WHERE id = $8 AND vendor_id = $9
        RETURNING *`,
       [
         d.name ?? p.name,
@@ -276,6 +282,7 @@ router.put('/products/:id', requireVendorAuth, async (req, res) => {
         newPriceMinor,
         d.image_url !== undefined ? (d.image_url || null) : p.image_url,
         d.available ?? p.available,
+        d.stock_qty !== undefined ? d.stock_qty : p.stock_qty,
         id,
         req.vendor.id,
       ]
@@ -319,7 +326,18 @@ router.get('/orders/list', requireVendorAuth, async (req, res) => {
               vo.commission_minor, vo.vendor_payout_minor, vo.currency,
               vo.created_at, vo.updated_at,
               og.order_group_number, og.customer_phone, og.delivery_address,
-              og.delivery_lat, og.delivery_lng, og.order_status AS group_status
+              og.delivery_lat, og.delivery_lng, og.order_status AS group_status,
+              COALESCE(
+                (SELECT json_agg(json_build_object(
+                   'name', oi.product_name,
+                   'quantity', oi.quantity,
+                   'unit_price_minor', oi.unit_price_minor,
+                   'line_total_minor', oi.line_total_minor
+                 ))
+                 FROM order_items oi
+                 WHERE oi.vendor_order_id = vo.id),
+                '[]'::json
+              ) AS items
        FROM vendor_orders vo
        JOIN order_groups og ON og.id = vo.order_group_id
        WHERE vo.vendor_id = $1
@@ -537,7 +555,7 @@ router.get('/orders', requireVendorAuth, async (req, res) => {
 router.get('/public/list', async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, name, slug, phone, whatsapp, address, lat, lng
+      `SELECT id, name, slug, phone, whatsapp, address, lat, lng, is_open
        FROM vendors WHERE active = TRUE ORDER BY created_at DESC`
     );
     res.json({ vendors: result.rows });
@@ -551,7 +569,7 @@ router.get('/public/:slug', async (req, res) => {
   try {
     const { slug } = req.params;
     const vRes = await pool.query(
-      `SELECT id, name, slug, phone, whatsapp, address, lat, lng
+      `SELECT id, name, slug, phone, whatsapp, address, lat, lng, is_open
        FROM vendors WHERE slug = $1 AND active = TRUE LIMIT 1`,
       [slug]
     );
