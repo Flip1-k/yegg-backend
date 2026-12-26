@@ -3,79 +3,318 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Yegg — Admin Dispatch</title>
+  <title>Yegg — Dispatch Console</title>
   <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --line-strong: #cbd5e1;
+      --brand: #0f172a;
+      --brand-accent: #2563eb;
+      --accent: #f59e0b;
+      --ok: #16a34a;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #dc2626;
+      --bad-bg: #fee2e2;
+      --info: #1e40af;
+      --info-bg: #dbeafe;
+      --purple: #5b21b6;
+      --purple-bg: #ede9fe;
+      --teal: #155e75;
+      --teal-bg: #cffafe;
+      --radius: 14px;
+      --shadow-sm: 0 1px 2px rgba(15,23,42,0.06);
+      --shadow: 0 4px 16px rgba(15,23,42,0.06);
+      --shadow-lg: 0 12px 32px rgba(15,23,42,0.12);
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, sans-serif; background: #f4f6fb; padding: 20px; color: #0f172a; }
-    .wrap { max-width: 960px; margin: 0 auto; }
-    .card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    h1 { font-size: 20px; margin-bottom: 12px; }
-    h2 { font-size: 16px; margin-bottom: 10px; }
-    label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 4px; }
-    input, select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .btn { padding: 9px 14px; border-radius: 8px; border: none; background: #0f172a; color: #fff; font-weight: 700; cursor: pointer; font-size: 13px; }
-    .btn.secondary { background: #e2e8f0; color: #0f172a; }
-    .btn.wa { background: #16a34a; color: #fff; }
-    .btn.danger { background: #dc2626; color: #fff; }
-    .order-item { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .order-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    .status { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; }
-    .status-pending { background: #fef3c7; color: #92400e; }
-    .status-picked_up { background: #dbeafe; color: #1e40af; }
-    .status-in_transit { background: #cffafe; color: #155e75; }
-    .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
-    .status-delivered { background: #dcfce7; color: #166534; }
-    .assign-row { display: flex; gap: 8px; align-items: center; }
-    .msg { margin-top: 10px; font-size: 13px; color: #16a34a; }
-    .error { color: #dc2626; }
-    .who { font-size: 12px; color: #64748b; }
+    html, body { height: 100%; }
+    body {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--brand-accent); }
+
+    /* ---------- Topbar ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      box-shadow: var(--shadow);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px; background: var(--accent);
+      color: #0f172a; font-weight: 900; font-size: 20px;
+      display: grid; place-items: center;
+    }
+    .brand-name { font-weight: 800; font-size: 16px; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 11px; color: #cbd5e1; letter-spacing: 0.04em; text-transform: uppercase; }
+    .topbar-right { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+    .live-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.25);
+      animation: pulse 1.6s infinite;
+    }
+    .live-dot.off { background: #94a3b8; box-shadow: none; animation: none; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .who { font-size: 12px; color: #e2e8f0; }
+    .who strong { color: #fff; font-weight: 700; }
+    .btn-sm {
+      background: rgba(255,255,255,0.14); color: #fff; border: none;
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s;
+    }
+    .btn-sm:hover { background: rgba(255,255,255,0.24); }
+    .btn-sm.danger { background: rgba(220,38,38,0.85); }
+    .btn-sm.danger:hover { background: rgba(220,38,38,1); }
+
+    /* ---------- Layout ---------- */
+    .wrap { max-width: 1200px; margin: 20px auto 60px; padding: 0 20px; }
+    .kpi-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface); border-radius: var(--radius); padding: 14px 16px;
+      box-shadow: var(--shadow-sm); border: 1px solid var(--line);
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+    .kpi-value { font-size: 24px; font-weight: 800; margin-top: 4px; letter-spacing: -0.5px; }
+    .kpi-value.warn { color: var(--warn); }
+    .kpi-value.ok { color: var(--ok); }
+    .kpi-value.info { color: var(--info); }
+
+    .grid {
+      display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface); border-radius: var(--radius);
+      border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+      padding: 18px; margin-bottom: 16px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+    .card-head h2 { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
+    .card-head .count { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    /* ---------- Forms ---------- */
+    label { display: block; font-size: 12px; font-weight: 700; margin: 10px 0 4px; color: var(--ink-2); }
+    input, select {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px;
+      font-size: 13px; font-family: inherit; color: var(--ink); background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus {
+      outline: none; border-color: var(--brand-accent);
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.15);
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn {
+      background: var(--brand); color: #fff; border: none; border-radius: 8px;
+      padding: 10px 16px; font-size: 13px; font-weight: 700; cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.15s; font-family: inherit;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { box-shadow: var(--shadow); }
+    .btn:active { transform: translateY(1px); }
+    .btn.secondary { background: #e2e8f0; color: var(--ink); }
+    .btn.secondary:hover { background: #cbd5e1; }
+    .btn.wa { background: var(--ok); }
+    .btn.wa:hover { background: #15803d; }
+    .btn.danger { background: var(--bad); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-full { width: 100%; justify-content: center; margin-top: 12px; }
+    .msg { margin-top: 10px; font-size: 12px; color: var(--ok); font-weight: 600; }
+    .msg.error { color: var(--bad); }
+
+    /* ---------- Rider roster ---------- */
+    .rider-search { position: relative; margin-bottom: 10px; }
+    .rider-search input { padding-left: 32px; }
+    .rider-search::before {
+      content: '🔍'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+      font-size: 12px; opacity: 0.5;
+    }
+    .rider-list { display: flex; flex-direction: column; gap: 8px; max-height: 380px; overflow-y: auto; }
+    .rider-chip {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 10px; background: #f8fafc;
+      border: 1px solid var(--line); transition: border-color 0.15s, background 0.15s;
+    }
+    .rider-chip:hover { border-color: var(--line-strong); }
+    .rider-chip.available { border-left: 3px solid var(--ok); background: #f0fdf4; }
+    .rider-chip.busy { border-left: 3px solid #94a3b8; background: #f8fafc; opacity: 0.85; }
+    .rider-name { font-weight: 700; font-size: 13px; }
+    .rider-phone { font-size: 11px; color: var(--muted); }
+    .rider-state {
+      font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .rider-state.available { background: var(--ok-bg); color: #166534; }
+    .rider-state.busy { background: #e2e8f0; color: #475569; }
+
+    /* ---------- Orders ---------- */
+    .order {
+      border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+      margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .order:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+    .order-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+    .order-num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: var(--ink); word-break: break-all; }
+    .order-time { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .status {
+      display: inline-block; font-size: 10px; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    .status-pending { background: var(--warn-bg); color: var(--warn); }
+    .status-picked_up { background: var(--info-bg); color: var(--info); }
+    .status-in_transit { background: var(--teal-bg); color: var(--teal); }
+    .status-out_for_delivery { background: var(--purple-bg); color: var(--purple); }
+    .status-delivered { background: var(--ok-bg); color: #166534; }
+    .status-cancelled { background: var(--bad-bg); color: var(--bad); }
+    .status-assigned { background: #e0e7ff; color: #3730a3; }
+
+    .order-body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    @media (max-width: 640px) { .order-body { grid-template-columns: 1fr; } }
+    .field-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; margin-bottom: 2px; }
+    .field-value { font-size: 12px; color: var(--ink-2); line-height: 1.4; }
+    .field-value strong { color: var(--ink); }
+
+    .order-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .assign-row { display: flex; gap: 6px; align-items: center; flex: 1 1 240px; }
+    .assign-row select { flex: 1; font-size: 12px; padding: 7px 9px; }
+    .assign-row .btn { padding: 7px 12px; font-size: 12px; }
+
+    .badge-reject {
+      display: inline-block; font-size: 10px; font-weight: 800;
+      background: var(--bad-bg); color: var(--bad); padding: 2px 8px;
+      border-radius: 999px; margin-left: 8px;
+    }
+    .rider-tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #eef2ff; color: #3730a3; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px;
+    }
+
+    .empty {
+      text-align: center; color: var(--muted); padding: 30px 12px; font-size: 13px;
+    }
+
+    /* ---------- Toast ---------- */
+    .toast-host { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
+    .toast {
+      background: var(--brand); color: #fff; padding: 12px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; box-shadow: var(--shadow-lg);
+      animation: slide-in 0.18s ease-out;
+      max-width: 360px;
+    }
+    .toast.error { background: var(--bad); }
+    .toast.ok { background: var(--ok); }
+    @keyframes slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    /* ---------- Hidden admin key card ---------- */
     #adminKeyCard.hidden { display: none; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="topbar">
-      <h1>Yegg Admin Dispatch</h1>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="logo">Y</div>
       <div>
-        <span class="who" id="whoami"></span>
-        <button class="btn danger" onclick="logout()">Log out</button>
+        <div class="brand-name">Yegg Dispatch</div>
+        <div class="brand-sub">Admin Console</div>
       </div>
     </div>
-
-    <div class="card" id="adminKeyCard">
-      <h2>Admin Key (legacy fallback)</h2>
-      <input id="adminKey" value="yegg_admin_2026" onchange="saveKey()" />
-      <p class="who" style="margin-top:8px;">Prefer <a href="/admin-login.html">signing in with phone + password</a>. This key input is only used until you sign in.</p>
-    </div>
-
-    <div class="card">
-      <h2>Create Rider</h2>
-      <div class="row">
-        <div><label>Name</label><input id="rName" placeholder="Modou Ceesay" /></div>
-        <div><label>Phone</label><input id="rPhone" placeholder="+2207001234" /></div>
-      </div>
-      <label>PIN (4–10 digits)</label>
-      <input id="rPin" placeholder="1234" />
-      <button class="btn" onclick="createRider()">Create Rider</button>
-      <div id="riderMsg" class="msg"></div>
-    </div>
-
-    <div class="card">
-      <h2>Active Riders</h2>
-      <div id="riderList">Loading...</div>
-    </div>
-
-    <div class="card">
-      <h2>Orders — Live Status, Rider Assignment &amp; WhatsApp Link</h2>
-      <div id="orderList">Loading...</div>
+    <div class="topbar-right">
+      <span class="live-dot" id="liveDot"></span>
+      <span class="who" id="whoami"></span>
+      <button class="btn-sm" onclick="location.href='/admin-settings.html'">⚙ Settings</button>
+      <button class="btn-sm danger" onclick="logout()">Log out</button>
     </div>
   </div>
 
+  <div class="wrap">
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">Total Orders</div><div class="kpi-value" id="kpiTotal">—</div></div>
+      <div class="kpi"><div class="kpi-label">Awaiting / Unassigned</div><div class="kpi-value warn" id="kpiPending">—</div></div>
+      <div class="kpi"><div class="kpi-label">In Progress</div><div class="kpi-value info" id="kpiProgress">—</div></div>
+      <div class="kpi"><div class="kpi-label">Delivered</div><div class="kpi-value ok" id="kpiDelivered">—</div></div>
+    </div>
+
+    <div class="card" id="adminKeyCard">
+      <h2>Admin key (legacy fallback)</h2>
+      <p class="who" style="margin:6px 0 10px;color:var(--muted);">
+        You're using the legacy admin key. Prefer <a href="/admin-login.html">signing in with phone + password</a> — it hides this card.
+      </p>
+      <div class="form-row">
+        <input id="adminKey" value="yegg_admin_2026" onchange="saveKey()" />
+        <button class="btn secondary" onclick="saveKey()">Save key</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- LEFT COLUMN: rider management -->
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Active Riders</h2>
+            <span class="count" id="riderCount">—</span>
+          </div>
+          <div class="rider-search">
+            <input id="riderSearch" placeholder="Search rider name or phone…" oninput="renderRiders()" />
+          </div>
+          <div class="rider-list" id="riderList">
+            <div class="empty">Loading riders…</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Create Rider</h2></div>
+          <label>Name</label>
+          <input id="rName" placeholder="Modou Ceesay" />
+          <label>Phone</label>
+          <input id="rPhone" placeholder="+2207001234" />
+          <label>PIN (4–10 digits)</label>
+          <input id="rPin" placeholder="1234" />
+          <button class="btn btn-full" onclick="createRider()">+ Create Rider</button>
+          <div id="riderMsg" class="msg"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: orders -->
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Orders — Live Status &amp; Rider Assignment</h2>
+            <span class="count" id="orderCount">—</span>
+          </div>
+          <div id="orderList">
+            <div class="empty">Loading orders…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toastHost"></div>
+
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    // ---------- Auth helpers (dual: JWT preferred, key fallback) ----------
+    // ================================================================
+    // Auth helpers — dual: JWT preferred, key fallback
+    // ================================================================
     let adminKey = localStorage.getItem('yegg_admin_key') || 'yegg_admin_2026';
     const keyInput = document.getElementById('adminKey');
     if (keyInput) keyInput.value = adminKey;
@@ -92,7 +331,7 @@
     }
 
     function saveKey() {
-      adminKey = keyInput.value.trim();
+      adminKey = (keyInput.value || '').trim();
       localStorage.setItem('yegg_admin_key', adminKey);
       loadRiders();
       loadOrders();
@@ -104,7 +343,16 @@
       location.href = '/admin-login.html';
     }
 
-    // If a token is present, use it and hide the legacy key card
+    // ---- Toast helper (replaces alert()) ----
+    function toast(msg, kind = '') {
+      const host = document.getElementById('toastHost');
+      const el = document.createElement('div');
+      el.className = 'toast ' + kind;
+      el.textContent = msg;
+      host.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 3000);
+    }
+
     (async function initAuth() {
       const token = localStorage.getItem('admin_token');
       const userStr = localStorage.getItem('admin_user');
@@ -115,51 +363,57 @@
             const j = await r.json();
             if (j && j.user && j.user.role === 'admin') {
               document.getElementById('adminKeyCard').classList.add('hidden');
-              const u = j.user;
-              document.getElementById('whoami').textContent = `${u.full_name} (${u.phone}) `;
+              document.getElementById('whoami').innerHTML = `<strong>${j.user.full_name}</strong> · ${j.user.phone}`;
               return;
             }
           }
         } catch (_) {}
-        // token invalid/expired → clear
         localStorage.removeItem('admin_token');
         localStorage.removeItem('admin_user');
       }
-
-      // No valid token → require key OR redirect to login
-      if (!adminKey) {
-        location.replace('/admin-login.html');
-      }
+      if (!adminKey) location.replace('/admin-login.html');
       if (userStr) {
         try {
           const u = JSON.parse(userStr);
-          document.getElementById('whoami').textContent = `${u.full_name || 'Admin'} `;
+          document.getElementById('whoami').innerHTML = `<strong>${u.full_name || 'Admin'}</strong>`;
         } catch (_) {}
       }
     })();
 
-    // ---------- Socket.IO ----------
+    // ================================================================
+    // Socket.IO
+    // ================================================================
     const socket = io();
     socket.emit('join_admin');
+
+    const liveDot = document.getElementById('liveDot');
+    socket.on('connect', () => liveDot.classList.remove('off'));
+    socket.on('disconnect', () => liveDot.classList.add('off'));
 
     socket.on('dispatch_update', () => loadOrders());
     socket.on('rider_location_update', () => loadOrders());
     socket.on('rider_availability', () => loadRiders());
 
     socket.on('assignment_decision', (data) => {
-      const verb = data.decision === 'accepted' ? 'ACCEPTED' : 'REJECTED';
-      alert(`Rider ${data.riderName} ${verb} order ${data.orderNumber}`);
+      const verb = data.decision === 'accepted' ? 'accepted' : 'rejected';
+      toast(`Rider ${data.riderName} ${verb} ${data.orderNumber}`, data.decision === 'accepted' ? 'ok' : 'error');
       loadOrders();
       loadRiders();
     });
 
+    // ================================================================
+    // State
+    // ================================================================
     let allRiders = [];
     let allOrders = [];
 
-    // ---------- Actions ----------
+    // ================================================================
+    // Actions
+    // ================================================================
     async function createRider() {
       const msg = document.getElementById('riderMsg');
-      msg.className = 'msg'; msg.textContent = 'Creating...';
+      msg.className = 'msg';
+      msg.textContent = 'Creating…';
       try {
         const res = await fetch('/rider-auth/admin/create', {
           method: 'POST',
@@ -172,89 +426,167 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed');
-        msg.textContent = 'Rider created: ' + data.rider.name;
+        msg.textContent = '✓ Rider created: ' + data.rider.name;
+        document.getElementById('rName').value = '';
+        document.getElementById('rPhone').value = '';
+        document.getElementById('rPin').value = '';
         loadRiders();
+        toast('Rider created', 'ok');
       } catch (err) {
-        msg.className = 'msg error'; msg.textContent = err.message;
+        msg.className = 'msg error';
+        msg.textContent = err.message;
       }
     }
 
     async function loadRiders() {
       const el = document.getElementById('riderList');
-      const res = await fetch('/rider-auth/admin/list', { headers: adminHeaders() });
-      if (!res.ok) { el.textContent = 'Unauthorized (bad token or admin key)'; return; }
-      const data = await res.json();
-      allRiders = data.riders || [];
-      el.innerHTML = allRiders.map(r => `
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;">
-          <div><strong>${r.name}</strong> (${r.phone}) · ID: ${r.id}</div>
-          <span style="font-size:12px;font-weight:700;color:${r.is_available ? '#16a34a' : '#dc2626'};">
+      try {
+        const res = await fetch('/rider-auth/admin/list', { headers: adminHeaders() });
+        if (!res.ok) { el.innerHTML = '<div class="empty">Unauthorized — bad token or key</div>'; return; }
+        const data = await res.json();
+        allRiders = data.riders || [];
+        renderRiders();
+      } catch (err) {
+        el.innerHTML = '<div class="empty">Could not load riders</div>';
+      }
+    }
+
+    function renderRiders() {
+      const el = document.getElementById('riderList');
+      const q = (document.getElementById('riderSearch').value || '').trim().toLowerCase();
+      const filtered = !q ? allRiders : allRiders.filter(r =>
+        (r.name || '').toLowerCase().includes(q) || (r.phone || '').toLowerCase().includes(q)
+      );
+      document.getElementById('riderCount').textContent =
+        `${allRiders.filter(r => r.is_available).length} avail / ${allRiders.length}`;
+
+      if (!filtered.length) {
+        el.innerHTML = '<div class="empty">No riders match.</div>';
+        return;
+      }
+      el.innerHTML = filtered.map(r => `
+        <div class="rider-chip ${r.is_available ? 'available' : 'busy'}">
+          <div>
+            <div class="rider-name">${escapeHtml(r.name)}</div>
+            <div class="rider-phone">${escapeHtml(r.phone || '')} · ID ${r.id}</div>
+          </div>
+          <span class="rider-state ${r.is_available ? 'available' : 'busy'}">
             ${r.is_available ? 'Available' : 'Busy'}
           </span>
         </div>
-      `).join('') || 'No riders yet.';
+      `).join('');
     }
 
     async function loadOrders() {
       const el = document.getElementById('orderList');
-      const res = await fetch('/track/list-orders');
-      if (!res.ok) { el.textContent = 'Could not load orders'; return; }
-      const data = await res.json();
-      allOrders = data.orders || [];
+      try {
+        const res = await fetch('/track/list-orders');
+        if (!res.ok) { el.innerHTML = '<div class="empty">Could not load orders</div>'; return; }
+        const data = await res.json();
+        allOrders = data.orders || [];
+        renderOrders();
+        updateKpis();
+      } catch (err) {
+        el.innerHTML = '<div class="empty">Could not load orders</div>';
+      }
+    }
 
+    function updateKpis() {
+      const total = allOrders.length;
+      const pending = allOrders.filter(o =>
+        o.status === 'pending' || o.status === 'unassigned' || o.status === 'assigned'
+      ).length;
+      const progress = allOrders.filter(o =>
+        ['picked_up', 'in_transit', 'out_for_delivery'].includes(o.status)
+      ).length;
+      const delivered = allOrders.filter(o => o.status === 'delivered').length;
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiPending').textContent = pending;
+      document.getElementById('kpiProgress').textContent = progress;
+      document.getElementById('kpiDelivered').textContent = delivered;
+      document.getElementById('orderCount').textContent = `${total} shown`;
+    }
+
+    function renderOrders() {
+      const el = document.getElementById('orderList');
       if (!allOrders.length) {
-        el.innerHTML = '<p style="font-size:13px;color:#64748b;">No orders yet.</p>';
+        el.innerHTML = '<div class="empty">No orders yet.</div>';
         return;
       }
+      el.innerHTML = allOrders.map(o => {
+        const status = o.status || 'pending';
+        const availableRiders = allRiders.filter(r => r.is_available || o.rider_id === r.id);
+        const reassignOptions = availableRiders.map(r =>
+          `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${escapeHtml(r.name)} (${escapeHtml(r.phone || '')})${r.is_available ? '' : ' — current'}</option>`
+        ).join('');
+        const rejectedBadge = o.assignment_status === 'rejected' ? '<span class="badge-reject">RIDER REJECTED</span>' : '';
+        const riderTag = o.rider_name ? `<span class="rider-tag">🛵 ${escapeHtml(o.rider_name)}</span>` : '';
+        const customerPhone = (o.customer_phone || '').replace(/[^0-9]/g, '');
 
-      el.innerHTML = allOrders.map(o => `
-        <div class="order-item">
-          <div class="order-top">
-            <div>
-              <strong>${o.order_number}</strong>
-              ${o.assignment_status === 'rejected' ? '<span style="font-size:11px;color:#dc2626;font-weight:800;margin-left:6px;">RIDER REJECTED</span>' : ''}<br/>
-              <small>${o.pickup_address} → ${o.delivery_address}</small><br/>
-              <small>Buyer: ${o.customer_phone || '-'} ${o.rider_name ? '· Rider: <strong>' + o.rider_name + '</strong>' : ''}</small>
+        return `
+          <div class="order">
+            <div class="order-head">
+              <div>
+                <div class="order-num">${escapeHtml(o.order_number || '')} ${rejectedBadge}</div>
+                <div class="order-time">${o.created_at ? new Date(o.created_at).toLocaleString() : ''}</div>
+              </div>
+              <span class="status status-${status}">${status.replace(/_/g, ' ')}</span>
             </div>
-            <span class="status status-${o.status}">${(o.status || 'pending').replace(/_/g,' ')}</span>
+            <div class="order-body">
+              <div>
+                <div class="field-label">Pickup</div>
+                <div class="field-value">${escapeHtml(o.pickup_address || '—')}</div>
+              </div>
+              <div>
+                <div class="field-label">Delivery</div>
+                <div class="field-value">${escapeHtml(o.delivery_address || '—')}</div>
+              </div>
+              <div>
+                <div class="field-label">Buyer</div>
+                <div class="field-value">${escapeHtml(o.customer_phone || '—')}</div>
+              </div>
+              <div>
+                <div class="field-label">Rider</div>
+                <div class="field-value">${riderTag || '<span style="color:var(--muted);">Unassigned</span>'}</div>
+              </div>
+            </div>
+            <div class="order-actions">
+              <div class="assign-row">
+                <select id="sel-${escapeHtml(o.order_number)}">
+                  <option value="">Assign rider…</option>
+                  ${reassignOptions}
+                </select>
+                <button class="btn" onclick="assignOrder('${escapeHtml(o.order_number)}')">Assign</button>
+              </div>
+              <button class="btn wa" onclick="sendWhatsAppTrack('${escapeHtml(o.order_number)}', '${customerPhone}')">📲 WhatsApp Link</button>
+              <button class="btn secondary" onclick="copyTrackingLink('${escapeHtml(o.order_number)}')">📋 Copy Link</button>
+            </div>
           </div>
-
-          <div class="assign-row">
-            <select id="sel-${o.order_number}">
-              <option value="">Select rider to assign</option>
-              ${allRiders.map(r => `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${r.name} (${r.phone})${r.is_available ? '' : ' — Busy'}</option>`).join('')}
-            </select>
-            <button class="btn secondary" onclick="assignOrder('${o.order_number}')">Assign</button>
-          </div>
-
-          <div class="assign-row">
-            <button class="btn wa" onclick="sendWhatsAppTrack('${o.order_number}', '${(o.customer_phone || '').replace(/[^0-9]/g,'')}')">
-              📲 Send Live Tracking Link via WhatsApp
-            </button>
-            <button class="btn secondary" onclick="copyTrackingLink('${o.order_number}')">📋 Copy Tracking Link</button>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     async function assignOrder(orderNumber) {
       const sel = document.getElementById('sel-' + orderNumber);
       const riderId = parseInt(sel.value, 10);
-      if (!riderId) { alert('Select a rider first'); return; }
+      if (!riderId) { toast('Select a rider first', 'error'); return; }
       const res = await fetch('/rider-auth/admin/assign', {
         method: 'POST',
         headers: adminHeaders(),
         body: JSON.stringify({ orderNumber, riderId }),
       });
       const data = await res.json();
-      if (!res.ok) alert(data.error || 'Failed');
-      else { alert('Assigned! Waiting for rider to accept.'); loadOrders(); }
+      if (!res.ok) {
+        toast(data.error || 'Could not assign', 'error');
+      } else {
+        toast('Assigned — waiting for rider to accept', 'ok');
+        loadOrders();
+        loadRiders();
+      }
     }
 
     async function getSignedTrackUrl(orderNumber) {
-      const res = await fetch('/track/sign/' + encodeURIComponent(orderNumber), {
-        headers: adminHeaders(),
-      });
+      const res = await fetch('/track/sign/' + encodeURIComponent(orderNumber), { headers: adminHeaders() });
       if (!res.ok) throw new Error('Could not generate tracking link');
       const data = await res.json();
       return data.trackUrl;
@@ -264,10 +596,8 @@
       try {
         const url = await getSignedTrackUrl(orderNumber);
         await navigator.clipboard.writeText(url);
-        alert('Tracking link copied:\n' + url);
-      } catch (err) {
-        alert(err.message);
-      }
+        toast('Tracking link copied', 'ok');
+      } catch (err) { toast(err.message, 'error'); }
     }
 
     async function sendWhatsAppTrack(orderNumber, buyerPhone) {
@@ -279,11 +609,17 @@
         } else {
           window.open(`https://wa.me/?text=${text}`, '_blank');
         }
-      } catch (err) {
-        alert(err.message);
-      }
+      } catch (err) { toast(err.message, 'error'); }
     }
 
+    // Simple HTML escape — safe to interpolate user-controlled fields
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // ---------- Boot ----------
     loadRiders();
     loadOrders();
     setInterval(loadOrders, 15000);

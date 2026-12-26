@@ -79,6 +79,28 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
 
     if (!order && !vo) return res.status(404).json({ error: 'Order not found' });
 
+    // Busy guard — block assignment if rider has any other active delivery.
+    // Check both new-model vendor_orders and legacy orders.
+    const busyNew = await pool.query(
+      `SELECT 1 FROM vendor_orders
+       WHERE rider_id = $1
+         AND dispatch_status IN ('assigned','accepted','picked_up','in_transit','out_for_delivery')
+         AND order_number <> $2
+       LIMIT 1`,
+      [riderId, orderNumber]
+    );
+    const busyLegacy = await pool.query(
+      `SELECT 1 FROM orders
+       WHERE rider_id = $1
+         AND status NOT IN ('delivered', 'cancelled')
+         AND order_number <> $2
+       LIMIT 1`,
+      [riderId, orderNumber]
+    );
+    if (busyNew.rowCount > 0 || busyLegacy.rowCount > 0) {
+      return res.status(409).json({ error: `${rider.name} is currently busy on another delivery` });
+    }
+
     // Mirror legacy orders update (if present)
     if (order) {
       await pool.query(
@@ -115,6 +137,9 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
       );
     }
 
+    // Mark rider busy (not available for new assignments until delivery / reject / cancel)
+    await pool.query(`UPDATE riders SET is_available = FALSE WHERE id = $1`, [rider.id]);
+
     const io = getIO();
     if (io) {
       io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: (order && order.status) || 'pending' });
@@ -123,6 +148,11 @@ router.post('/admin/assign', requireAdmin, async (req, res) => {
         status: (order && order.status) || 'pending',
         riderName: rider.name,
         assignmentStatus: 'assigned',
+      });
+      io.to('admin_room').emit('rider_availability', {
+        riderId: rider.id,
+        name: rider.name,
+        isAvailable: false,
       });
       io.to(`rider:${rider.id}`).emit('new_assignment', {
         orderNumber,
@@ -318,6 +348,8 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
           [vo.id]
         );
       }
+      // Free the rider — they gave the job back
+      await pool.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [req.rider.id]);
     }
 
     const io = getIO();
@@ -329,6 +361,13 @@ router.post('/orders/:orderNumber/assignment', requireRiderAuth, async (req, res
         decision,
       });
       io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status: (order && order.status) || 'pending' });
+      if (decision === 'rejected') {
+        io.to('admin_room').emit('rider_availability', {
+          riderId: req.rider.id,
+          name: req.rider.name,
+          isAvailable: true,
+        });
+      }
     }
 
     res.json({ ok: true, decision });
@@ -414,10 +453,40 @@ router.post('/orders/:orderNumber/status', requireRiderAuth, async (req, res) =>
       note || `Status updated to ${status}`
     );
 
+    // On delivery: free the rider if they have no other active deliveries.
+    if (status === 'delivered') {
+      const active = await pool.query(
+        `SELECT 1 FROM vendor_orders
+         WHERE rider_id = $1
+           AND dispatch_status IN ('assigned','accepted','picked_up','in_transit','out_for_delivery')
+           AND order_number <> $2
+         LIMIT 1`,
+        [req.rider.id, orderNumber]
+      );
+      const activeLegacy = await pool.query(
+        `SELECT 1 FROM orders
+         WHERE rider_id = $1
+           AND status NOT IN ('delivered','cancelled')
+           AND order_number <> $2
+         LIMIT 1`,
+        [req.rider.id, orderNumber]
+      );
+      if (active.rowCount === 0 && activeLegacy.rowCount === 0) {
+        await pool.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [req.rider.id]);
+      }
+    }
+
     const io = getIO();
     if (io) {
       io.to(`order:${orderNumber}`).emit('order_status', { order: orderNumber, status });
       io.to('admin_room').emit('dispatch_update', { orderNumber, status, riderName: req.rider.name });
+      if (status === 'delivered') {
+        io.to('admin_room').emit('rider_availability', {
+          riderId: req.rider.id,
+          name: req.rider.name,
+          isAvailable: true,
+        });
+      }
     }
 
     res.json({ ok: true, status });

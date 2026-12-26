@@ -67,6 +67,30 @@ async function cancelOne(vo) {
       [fresh.id]
     );
 
+    // Free the rider if they were assigned to this timed-out order
+    // (only if they have no other active deliveries).
+    if (fresh.rider_id) {
+      const { rowCount: otherActive } = await client.query(
+        `SELECT 1 FROM vendor_orders
+         WHERE rider_id = $1
+           AND dispatch_status IN ('assigned','accepted','picked_up','in_transit','out_for_delivery')
+           AND id <> $2
+         LIMIT 1`,
+        [fresh.rider_id, fresh.id]
+      );
+      const { rowCount: otherLegacy } = await client.query(
+        `SELECT 1 FROM orders
+         WHERE rider_id = $1
+           AND status NOT IN ('delivered','cancelled')
+           AND order_number <> $2
+         LIMIT 1`,
+        [fresh.rider_id, fresh.order_number]
+      );
+      if (otherActive === 0 && otherLegacy === 0) {
+        await client.query(`UPDATE riders SET is_available = TRUE WHERE id = $1`, [fresh.rider_id]);
+      }
+    }
+
     // Cancel the order_group only if no active siblings remain
     const { rows: active } = await client.query(
       `SELECT COUNT(*)::int AS n FROM vendor_orders
@@ -95,7 +119,7 @@ async function cancelOne(vo) {
       console.error('Timeout worker: addTrackingEvent failed', fresh.order_number, e.message);
     }
 
-    // Notify admin + order room
+    // Notify admin + order room + (if a rider was freed) rider availability
     const io = getIO();
     if (io) {
       io.to('admin_room').emit('dispatch_update', {
@@ -108,6 +132,13 @@ async function cancelOne(vo) {
         status: 'cancelled',
         reason: 'vendor_timeout',
       });
+      if (fresh.rider_id) {
+        io.to('admin_room').emit('rider_availability', {
+          riderId: fresh.rider_id,
+          name: fresh.rider_name || '',
+          isAvailable: true,
+        });
+      }
     }
 
     return { cancelled: true, orderNumber: fresh.order_number, stockRestored: items.length };
