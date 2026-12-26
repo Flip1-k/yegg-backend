@@ -108,7 +108,7 @@
         </select>
       </div>
 
-            <label>Your full name</label>
+      <label>Your full name</label>
       <input id="name" placeholder="e.g. Fatou Jallow" autocomplete="name" />
 
       <label>Phone Number (WhatsApp)</label>
@@ -159,6 +159,9 @@
   <script src="https://unpkg.com/maplibre-gl@4.0.0/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script>
+    // OTP disabled — flip to true to show the delivery OTP panel again
+    const SHOW_OTP = false;
+
     let pickMap = null;
     let pickMarker = null;
     let pickedLatLng = null;
@@ -386,7 +389,7 @@
         const lngVal = document.getElementById('lng').value;
         const idemKey = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
 
-                const nameVal = (document.getElementById('name').value || '').trim();
+        const nameVal = (document.getElementById('name').value || '').trim();
         const body = {
           delivery_address: address,
           delivery_lat: latVal ? parseFloat(latVal) : null,
@@ -432,19 +435,23 @@
         `;
       }).join('');
 
-            msg.innerHTML = `
+      const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      msg.innerHTML = `
         <div class="success-box">
           <strong>Order Placed!</strong>${replayed ? ' <span style="color:#64748b;font-size:12px;">(replayed)</span>' : ''}
-          ${data.customer_name ? `<div style="margin-top:4px;font-size:13px;">Thanks, <strong>${data.customer_name}</strong>!</div>` : ''}
+          ${data.customer_name ? `<div style="margin-top:4px;font-size:13px;">Thanks, <strong>${esc(data.customer_name)}</strong>!</div>` : ''}
           <div style="margin-top:6px;font-size:13px;">Order Group #: <code>${data.order_group_number}</code></div>
           <div style="margin-top:4px;font-size:13px;">Total: <strong>${money(data.total_minor)}</strong></div>
           ${data.delivery_fee_minor ? `<div style="font-size:12px;color:#64748b;">incl. delivery fee ${money(data.delivery_fee_minor)}</div>` : ''}
 
+          ${SHOW_OTP ? `
           <div class="otp-panel">
             <div class="label">Delivery OTP - read this to the rider</div>
             <div class="code">${data.delivery_otp}</div>
             <div class="hint">Do NOT share this code until the rider arrives at your door.</div>
           </div>
+          ` : ''}
 
           ${vendorOrdersHtml}
         </div>

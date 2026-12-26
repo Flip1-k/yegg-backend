@@ -388,12 +388,14 @@
     // ============================================================
     // Order status flow
     // ============================================================
+    // OTP disabled: accepted → picked_up and out_for_delivery → delivered
+    // now use plain /status transitions instead of OTP verification.
     const NEXT_ACTION = {
       assigned:         { label: '✅ Accept assignment', kind: 'accept' },
-      accepted:         { label: '📥 Verify pickup OTP', kind: 'pickup_otp' },
+      accepted:         { label: '📥 Mark picked up', kind: 'status', next: 'picked_up' },
       picked_up:        { label: '🚚 Start delivery (In Transit)', kind: 'status', next: 'in_transit' },
       in_transit:       { label: '📦 Out for Delivery', kind: 'status', next: 'out_for_delivery' },
-      out_for_delivery: { label: '🏁 Enter Delivery OTP', kind: 'delivery_otp' },
+      out_for_delivery: { label: '🏁 Mark delivered', kind: 'status', next: 'delivered' },
     };
 
     const STEP_ORDER = ['assigned', 'accepted', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
@@ -496,6 +498,7 @@
               <button class="btn red" onclick="rejectAssignment('${o.order_number}', this)">Reject</button>
             </div>`;
         } else if (next.kind === 'pickup_otp') {
+          // OTP disabled — this branch unused (kept for future re-enable)
           actionsHtml = `
             <div class="hint">Ask the vendor for the 4-digit pickup code and enter it below.</div>
             <div class="otp-box">
@@ -503,8 +506,9 @@
               <button class="btn green" onclick="verifyPickupOtp('${o.order_number}', this)">Pick up</button>
             </div>`;
         } else if (next.kind === 'status') {
-          actionsHtml = `<button class="btn ${next.next === 'in_transit' ? 'blue' : ''}" onclick="setStatus('${o.order_number}', '${next.next}', this)">${next.label}</button>`;
+          actionsHtml = `<button class="btn ${next.next === 'in_transit' ? 'blue' : (next.next === 'delivered' ? 'green' : '')}" onclick="setStatus('${o.order_number}', '${next.next}', this)">${next.label}</button>`;
         } else if (next.kind === 'delivery_otp') {
+          // OTP disabled — this branch unused (kept for future re-enable)
           actionsHtml = `
             <div class="hint">Ask the customer for their 4-digit delivery code to complete the order.</div>
             <div class="otp-box">
@@ -592,6 +596,7 @@
     }
 
     async function verifyPickupOtp(orderNumber, btn) {
+      // OTP disabled — kept for future re-enable
       const input = document.getElementById('otp-' + orderNumber);
       const otp = (input.value || '').trim();
       if (!/^\d{4}$/.test(otp)) { toast('Enter the 4-digit pickup code', 'error'); return; }
@@ -614,6 +619,7 @@
     }
 
     async function verifyDeliveryOtp(orderNumber, btn) {
+      // OTP disabled — kept for future re-enable
       const input = document.getElementById('dotp-' + orderNumber);
       const otp = (input.value || '').trim();
       if (!/^\d{4}$/.test(otp)) { toast('Enter the 4-digit delivery code', 'error'); return; }
@@ -647,6 +653,8 @@
         if (res.status === 409) { toast(data.error || 'Invalid step', 'error'); return; }
         if (!res.ok) { toast(data.error || 'Could not update status', 'error'); return; }
         toast('Status updated', 'ok');
+        if (status === 'picked_up') startGps(orderNumber);
+        if (status === 'delivered') stopGps();
         await loadOrders();
       } catch (e) { toast(e.message, 'error'); }
       finally { if (btn) btn.disabled = false; }

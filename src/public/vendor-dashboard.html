@@ -45,7 +45,6 @@
     }
     a { color: var(--brand-accent); }
 
-    /* ---------- Topbar ---------- */
     .topbar {
       position: sticky; top: 0; z-index: 50;
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
@@ -72,7 +71,6 @@
     .btn-sm.danger { background: rgba(220,38,38,0.85); }
     .btn-sm.danger:hover { background: rgba(220,38,38,1); }
 
-    /* ---------- Layout ---------- */
     .wrap { max-width: 1100px; margin: 20px auto 0; padding: 0 20px; }
     .kpi-row {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -97,7 +95,6 @@
     .card-head h2 { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; }
     .card-head .count { font-size: 12px; color: var(--muted); font-weight: 600; }
 
-    /* ---------- Buttons ---------- */
     .btn {
       background: var(--brand); color: #fff; border: none; border-radius: 8px;
       padding: 9px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
@@ -115,7 +112,6 @@
     .btn.sm { padding: 6px 10px; font-size: 12px; }
     .btn-full { width: 100%; justify-content: center; margin-top: 12px; }
 
-    /* ---------- Shop card ---------- */
     .shop-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
     .shop-info { font-size: 13px; color: var(--ink-2); line-height: 1.6; }
     .shop-info strong { color: var(--ink); }
@@ -140,7 +136,6 @@
     .switch input:checked + .slider { background: var(--ok); }
     .switch input:checked + .slider:before { transform: translateX(20px); }
 
-    /* ---------- Order cards ---------- */
     .order-card {
       border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
       margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s;
@@ -171,7 +166,6 @@
     .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .terminal-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
 
-    /* ---------- Product form ---------- */
     label { display: block; font-size: 12px; font-weight: 700; margin: 10px 0 4px; color: var(--ink-2); }
     input[type="text"], input[type="number"], textarea {
       width: 100%; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px;
@@ -190,7 +184,6 @@
     .msg.ok { color: var(--ok); }
     .msg.error { color: var(--bad); }
 
-    /* ---------- Product list ---------- */
     .product-toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .product-toolbar input[type="text"] { flex: 1; min-width: 180px; }
     .product-toolbar select { padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px; background: #fff; }
@@ -231,7 +224,6 @@
     }
     .product-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
-    /* ---------- Modal (Edit Shop) ---------- */
     .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
     .modal-bg.show { display: flex; }
     .modal { background: #fff; width: 100%; max-width: 560px; border-radius: 16px; overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; }
@@ -243,10 +235,8 @@
     .loc-buttons { display: flex; gap: 8px; margin-top: 8px; }
     .loc-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; font-weight: 700; font-size: 12px; cursor: pointer; color: var(--ink); }
 
-    /* ---------- OTP modal ---------- */
     .otp-big { font-size: 42px; font-weight: 900; letter-spacing: 10px; text-align: center; color: var(--ok); margin: 16px 0; font-family: ui-monospace, monospace; }
 
-    /* ---------- Toast ---------- */
     .toast-host { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
     .toast {
       background: var(--brand); color: #fff; padding: 12px 16px; border-radius: 10px;
@@ -373,7 +363,6 @@
     </div>
   </div>
 
-  <!-- Edit Shop Modal -->
   <div class="modal-bg" id="editShopModal">
     <div class="modal">
       <div class="modal-head">
@@ -407,7 +396,6 @@
     </div>
   </div>
 
-  <!-- Pickup OTP Modal -->
   <div class="modal-bg" id="otpModal">
     <div class="modal" style="max-width:420px;">
       <div class="modal-head">
@@ -432,9 +420,6 @@
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    // ============================================================
-    // Auth
-    // ============================================================
     const token = localStorage.getItem('yegg_vendor_token');
     const vendorRaw = localStorage.getItem('yegg_vendor');
     if (!token || !vendorRaw) window.location.href = '/vendor.html';
@@ -465,9 +450,6 @@
       return (Number(minor || 0) / 100).toFixed(2) + ' GMD';
     }
 
-    // ============================================================
-    // Shop info + open/closed toggle
-    // ============================================================
     function renderShopInfo() {
       document.getElementById('shopTitle').textContent = (vendor.name || 'Shop') + ' — Dashboard';
       document.getElementById('shopInfo').innerHTML = `
@@ -510,9 +492,6 @@
       }
     }
 
-    // ============================================================
-    // Edit shop modal
-    // ============================================================
     let mapPick = null, mapPickMarker = null;
     function openEditShop() {
       document.getElementById('eName').value = vendor.name || '';
@@ -588,17 +567,11 @@
       }
     }
 
-    // ============================================================
-    // Socket
-    // ============================================================
     const socket = io();
     socket.emit('join_admin');
     socket.on('dispatch_update', () => { loadVendorOrders(); });
     socket.on('order_status', () => { loadVendorOrders(); });
 
-    // ============================================================
-    // Orders
-    // ============================================================
     const V_STATUS_FLOW = {
       awaiting_vendor:  { accept: true, reject: true },
       accepted:         { preparing: true },
@@ -722,11 +695,8 @@
     async function acceptOrder(orderNumber, btn) {
       const data = await callVendorAction(orderNumber, 'accept', btn);
       if (!data) return;
-      if (data.pickup_otp) {
-        showOtpModal(data.pickup_otp, orderNumber);
-      } else {
-        toast(data.note || 'Already accepted', 'ok');
-      }
+      // OTP disabled — no pickup OTP modal shown
+      toast('Order accepted', 'ok');
       loadVendorOrders();
     }
     async function rejectOrder(orderNumber, btn) {
@@ -743,6 +713,7 @@
       if (data) { toast('Ready for pickup', 'ok'); loadVendorOrders(); }
     }
 
+    // OTP disabled — kept for future re-enable
     function showOtpModal(code, orderNumber) {
       document.getElementById('otpCode').textContent = code;
       document.getElementById('otpOrder').textContent = orderNumber;
@@ -755,9 +726,6 @@
       catch (_) { toast('Could not copy', 'error'); }
     }
 
-    // ============================================================
-    // Products — form
-    // ============================================================
     function updatePreview(src) {
       const img = document.getElementById('previewImg');
       const clearBtn = document.getElementById('clearImgBtn');
@@ -842,9 +810,6 @@
       }
     }
 
-    // ============================================================
-    // Products — list + stock stepper
-    // ============================================================
     let allProducts = [];
 
     async function loadProducts() {
@@ -963,7 +928,6 @@
       loadProducts();
     }
 
-    // ---------- Boot ----------
     loadProducts();
     loadVendorOrders();
     setInterval(loadVendorOrders, 15000);
