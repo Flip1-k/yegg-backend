@@ -365,6 +365,10 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
               og.pickup_lat, og.pickup_lng, og.delivery_lat, og.delivery_lng,
               vo.rider_lat, vo.rider_lng,
               vo.created_at,
+              v.name AS vendor_name,
+              v.address AS vendor_address,
+              v.lat AS vendor_lat,
+              v.lng AS vendor_lng,
               COALESCE(
                 (SELECT json_agg(json_build_object(
                    'name', oi.product_name,
@@ -378,6 +382,7 @@ router.get('/orders', requireRiderAuth, async (req, res) => {
               ) AS items
        FROM vendor_orders vo
        JOIN order_groups og ON og.id = vo.order_group_id
+       JOIN vendors v ON v.id = vo.vendor_id
        WHERE vo.rider_id = $1
        ORDER BY vo.created_at DESC`,
       [req.rider.id]

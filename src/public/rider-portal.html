@@ -477,13 +477,13 @@
            </div>`
         : '';
 
-      // Determine map destination: pickup when accepted, delivery when picked up/out
+           // Determine map destination: pickup (vendor shop) when accepted, delivery when picked up/out
       const isActive = ['accepted', 'picked_up', 'in_transit', 'out_for_delivery'].includes(status);
       const showPickupNav = ['accepted'].includes(status);
       const showDeliveryNav = ['picked_up', 'in_transit', 'out_for_delivery'].includes(status);
-      const destLat = showPickupNav ? o.pickup_lat : o.delivery_lat;
-      const destLng = showPickupNav ? o.pickup_lng : o.delivery_lng;
-      const destAddr = showPickupNav ? o.pickup_address : o.delivery_address;
+      const destLat = showPickupNav ? (o.vendor_lat ?? o.pickup_lat) : o.delivery_lat;
+      const destLng = showPickupNav ? (o.vendor_lng ?? o.pickup_lng) : o.delivery_lng;
+      const destAddr = showPickupNav ? (o.vendor_address ?? o.pickup_address) : o.delivery_address;
 
       // Navigate URLs — Google Maps deep-link (works on Android/iOS/web)
       const navUrl = destLat != null && destLng != null
@@ -539,9 +539,11 @@
 
           ${!isDelivered && !isCancelled ? `<div class="steps">${stepsHtml}</div>` : ''}
 
-          <div class="addr-block">
+                    <div class="addr-block">
             <div class="addr-label">📦 Pickup</div>
-            <div class="addr-text">${escapeHtml(o.pickup_address || '—')}</div>
+            <div class="addr-text">
+              ${o.vendor_name ? `<strong>${escapeHtml(o.vendor_name)}</strong>${o.vendor_address ? ' · ' + escapeHtml(o.vendor_address) : ''}` : escapeHtml(o.pickup_address || '—')}
+            </div>
           </div>
           <div class="addr-block">
             <div class="addr-label">🏠 Deliver to</div>
