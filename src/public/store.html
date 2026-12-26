@@ -71,7 +71,6 @@
           <span>Yegg Delivery</span>
         </div>
         <div class="nav-links">
-          <a href="/customer-login.html" id="accountLink" class="nav-btn">Sign in</a>
           <a href="/vendor.html" class="nav-btn">Vendor Portal</a>
           <a href="/checkout.html" class="nav-btn accent">Cart (<span id="cartCount">0</span>)</a>
         </div>
@@ -100,26 +99,6 @@
 
   <script>
     let allVendors = [];
-
-    // Update account link based on login state
-    (function updateAccountLink() {
-      const token = localStorage.getItem('yegg_customer_token');
-      const userStr = localStorage.getItem('yegg_customer_user');
-      const link = document.getElementById('accountLink');
-      if (token && userStr) {
-        try {
-          const u = JSON.parse(userStr);
-          link.textContent = (u.full_name || 'Account') + ' · Sign out';
-          link.href = '#';
-          link.onclick = (e) => {
-            e.preventDefault();
-            localStorage.removeItem('yegg_customer_token');
-            localStorage.removeItem('yegg_customer_user');
-            location.reload();
-          };
-        } catch (_) {}
-      }
-    })();
 
     async function loadCart() {
       try {
