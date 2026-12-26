@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Yegg — Checkout</title>
+  <title>Yegg - Checkout</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -75,7 +75,7 @@
 <body>
   <div class="topbar">
     <div class="topbar-inner">
-      <a href="/store.html">← All Shops</a>
+      <a href="/store.html">&lt;- All Shops</a>
       <span style="font-weight:700;">Yegg Checkout</span>
       <a href="/vendor.html">Vendor Portal</a>
     </div>
@@ -104,7 +104,7 @@
       <div id="savedAddressWrap" style="display:none;">
         <label>Saved addresses</label>
         <select id="savedAddressSelect" onchange="onSavedAddressSelect()">
-          <option value="">— Use a new address below —</option>
+          <option value="">- Use a new address below -</option>
         </select>
       </div>
 
@@ -115,8 +115,8 @@
       <input id="address" placeholder="e.g. Serrekunda, Westfield" />
 
       <div class="loc-buttons">
-        <button type="button" class="loc-btn" onclick="useMyLocation()">📍 Use My Current Location</button>
-        <button type="button" class="loc-btn" onclick="openMapPicker()">🗺️ Select on Map</button>
+        <button type="button" class="loc-btn" onclick="useMyLocation()">Use My Current Location</button>
+        <button type="button" class="loc-btn" onclick="openMapPicker()">Select on Map</button>
       </div>
 
       <div class="row" style="margin-top:8px;">
@@ -143,7 +143,7 @@
     <div class="modal">
       <div class="modal-head">
         <h3>Tap map to drop delivery pin</h3>
-        <button class="modal-close" onclick="closeMapPicker()">✕</button>
+        <button class="modal-close" onclick="closeMapPicker()">&#x2715;</button>
       </div>
       <div id="pickMap"></div>
       <div class="modal-foot">
@@ -196,7 +196,7 @@
       const totalText = document.getElementById('totalText');
       const items = data.items || [];
       if (!items.length) {
-        el.innerHTML = '<p style="color:#64748b;font-size:14px;">Your cart is empty. <a href="/store.html" style="color:#2563eb;font-weight:700;">Browse shops →</a></p>';
+        el.innerHTML = '<p style="color:#64748b;font-size:14px;">Your cart is empty. <a href="/store.html" style="color:#2563eb;font-weight:700;">Browse shops -&gt;</a></p>';
         totalRow.style.display = 'none';
         return;
       }
@@ -278,7 +278,7 @@
         addrs.forEach(a => {
           const opt = document.createElement('option');
           opt.value = a.id;
-          opt.textContent = (a.label ? a.label + ' — ' : '') + a.full_address;
+          opt.textContent = (a.label ? a.label + ' - ' : '') + a.full_address;
           opt.dataset.addr = a.full_address;
           opt.dataset.lat = a.lat ?? '';
           opt.dataset.lng = a.lng ?? '';
@@ -406,7 +406,7 @@
         renderSuccess(data, res.headers.get('Idempotent-Replayed') === 'true');
         document.getElementById('cartItems').innerHTML = '<p style="color:#64748b;font-size:14px;">Order submitted.</p>';
         document.getElementById('totalRow').style.display = 'none';
-        btn.textContent = 'Order Placed ✓';
+        btn.textContent = 'Order Placed';
       } catch (err) {
         msg.className = 'msg error';
         msg.textContent = err.message;
@@ -418,12 +418,12 @@
     function renderSuccess(data, replayed) {
       const msg = document.getElementById('msg');
       const vendorOrdersHtml = (data.vendor_orders || []).map(vo => {
-        const link = '/track-map.html?order=' + encodeURIComponent(vo.order_number);
+        const link = vo.trackUrl || ('/track-map.html?order=' + encodeURIComponent(vo.order_number));
         return `
           <div class="vendor-order">
-            <strong>${vo.vendor_name}</strong> — Order # <code>${vo.order_number}</code><br/>
+            <strong>${vo.vendor_name}</strong> - Order # <code>${vo.order_number}</code><br/>
             Subtotal: ${money(vo.subtotal_minor)}
-            <div style="margin-top:6px;"><a href="${link}" target="_blank" style="color:#2563eb;font-weight:700;">Track this order →</a></div>
+            <div style="margin-top:6px;"><a href="${link}" target="_blank" style="color:#2563eb;font-weight:700;">Track this order -&gt;</a></div>
           </div>
         `;
       }).join('');
@@ -436,7 +436,7 @@
           ${data.delivery_fee_minor ? `<div style="font-size:12px;color:#64748b;">incl. delivery fee ${money(data.delivery_fee_minor)}</div>` : ''}
 
           <div class="otp-panel">
-            <div class="label">Delivery OTP — read this to the rider</div>
+            <div class="label">Delivery OTP - read this to the rider</div>
             <div class="code">${data.delivery_otp}</div>
             <div class="hint">Do NOT share this code until the rider arrives at your door.</div>
           </div>

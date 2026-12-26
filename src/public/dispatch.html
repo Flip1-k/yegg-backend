@@ -722,9 +722,13 @@
             </div>
             <div class="order-body">
               <div>
-                <div class="field-label">Pickup</div>
-                <div class="field-value">${escapeHtml(o.pickup_address || '—')}</div>
-              </div>
+  <div class="field-label">Pickup</div>
+  <div class="field-value">
+    ${o.vendor_name
+      ? `<strong>${escapeHtml(o.vendor_name)}</strong>${o.vendor_address ? ' · ' + escapeHtml(o.vendor_address) : ''}`
+      : escapeHtml(o.pickup_address || '-')}
+  </div>
+</div>
               <div>
                 <div class="field-label">Delivery</div>
                 <div class="field-value">${escapeHtml(o.delivery_address || '—')}</div>

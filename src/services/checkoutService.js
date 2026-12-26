@@ -14,6 +14,7 @@ const bcrypt = require('bcryptjs');
 const pool = require('../db/pool');
 const { toMinor } = require('../utils/money');
 const { getSetting } = require('./settingsService');
+const { signTrackingToken } = require('./orderService');
 
 function genOtp() {
   return String(crypto.randomInt(1000, 10000));
@@ -181,6 +182,11 @@ async function performCheckout(input) {
         );
       }
 
+      // Signed tracking URL — so the buyer can open the track page directly after checkout
+      const sig = signTrackingToken(orderNumber);
+      const baseUrl = process.env.BASE_URL || 'https://yegg-backend-production.up.railway.app';
+      const trackUrl = `${baseUrl}/track-map.html?order=${encodeURIComponent(orderNumber)}&sig=${sig}`;
+
       createdVendorOrders.push({
         vendor_order_id: vo.id,
         order_number: vo.order_number,
@@ -190,6 +196,8 @@ async function performCheckout(input) {
         commission_minor: v.commission_minor,
         vendor_payout_minor: v.vendor_payout_minor,
         item_count: v.items.length,
+        sig,
+        trackUrl,
       });
     }
 

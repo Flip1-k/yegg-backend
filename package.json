@@ -7,7 +7,9 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_users.sql"
+    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_users.sql",
+    "check:mojibake": "node scripts/check-mojibake.js",
+    "fix:mojibake": "node scripts/check-mojibake.js --fix"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

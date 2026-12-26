@@ -34,13 +34,22 @@ router.get('/list-orders', async (req, res) => {
                 o.rider_lng,
                 o.created_at,
                 o.assignment_status,
+                NULL::text AS vendor_name,
+                NULL::text AS vendor_address,
+                NULL::double precision AS vendor_lat,
+                NULL::double precision AS vendor_lng,
+                NULL::text AS vendor_status,
+                NULL::text AS cancellation_reason,
+                NULL::text AS cancellation_code,
+                NULL::text AS cancelled_by,
+                NULL::timestamptz AS cancelled_at,
                 'legacy'::text AS source
          FROM orders o
          WHERE o.legacy_migrated = FALSE
 
          UNION ALL
 
-         -- New model (Phase B+) — one row per vendor_order
+         -- New model (Phase B+) - one row per vendor_order
          SELECT vo.order_number,
                 COALESCE(vo.dispatch_status, 'unassigned') AS status,
                 og.pickup_address,
@@ -52,9 +61,19 @@ router.get('/list-orders', async (req, res) => {
                 vo.rider_lng,
                 vo.created_at,
                 vo.assignment_status,
+                v.name AS vendor_name,
+                v.address AS vendor_address,
+                v.lat AS vendor_lat,
+                v.lng AS vendor_lng,
+                vo.vendor_status,
+                vo.cancellation_reason,
+                vo.cancellation_code,
+                vo.cancelled_by,
+                vo.cancelled_at,
                 'new'::text AS source
          FROM vendor_orders vo
          JOIN order_groups og ON og.id = vo.order_group_id
+         JOIN vendors v ON v.id = vo.vendor_id
        )
        SELECT * FROM combined
        ORDER BY created_at DESC
@@ -97,9 +116,14 @@ router.get('/:orderNumber', async (req, res) => {
               og.pickup_address, og.delivery_address,
               og.pickup_lat, og.pickup_lng,
               og.delivery_lat, og.delivery_lng,
-              og.customer_phone, og.order_group_number
+              og.customer_phone, og.order_group_number,
+              v.name AS vendor_name,
+              v.address AS vendor_address,
+              v.lat AS vendor_lat,
+              v.lng AS vendor_lng
        FROM vendor_orders vo
        JOIN order_groups og ON og.id = vo.order_group_id
+       JOIN vendors v ON v.id = vo.vendor_id
        WHERE vo.order_number = $1`,
       [orderNumber]
     );
@@ -129,6 +153,14 @@ router.get('/:orderNumber', async (req, res) => {
         source: 'new',
         vendor_status: vo.vendor_status,
         dispatch_status: vo.dispatch_status,
+        vendor_name: vo.vendor_name,
+        vendor_address: vo.vendor_address,
+        vendor_lat: vo.vendor_lat,
+        vendor_lng: vo.vendor_lng,
+        cancellation_reason: vo.cancellation_reason,
+        cancellation_code: vo.cancellation_code,
+        cancelled_by: vo.cancelled_by,
+        cancelled_at: vo.cancelled_at,
         items: items.map((i) => ({
           name: i.product_name,
           quantity: i.quantity,

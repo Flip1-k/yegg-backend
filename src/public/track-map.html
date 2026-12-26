@@ -15,10 +15,13 @@
     .order-id { font-family: monospace; font-size: 12px; background: #f1f5f9; padding: 5px 10px; border-radius: 6px; display: inline-block; margin: 8px 0; color: #334155; }
     .status-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; margin-left: 6px; }
     .status-pending { background: #fef3c7; color: #92400e; }
+    .status-assigned { background: #e0e7ff; color: #3730a3; }
+    .status-accepted { background: #dbeafe; color: #1e40af; }
     .status-picked_up { background: #dbeafe; color: #1e40af; }
     .status-in_transit { background: #cffafe; color: #155e75; }
     .status-out_for_delivery { background: #ede9fe; color: #5b21b6; }
     .status-delivered { background: #dcfce7; color: #166534; }
+    .status-cancelled { background: #fee2e2; color: #991b1b; }
     .timeline { margin-top: 16px; border-left: 2px solid #e2e8f0; padding-left: 16px; }
     .event { position: relative; padding-bottom: 14px; }
     .event::before { content: ''; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #0f172a; border: 2px solid #fff; box-shadow: 0 0 0 2px #0f172a; }
@@ -36,6 +39,10 @@
     .nav-link { padding: 8px 12px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 12px; color: #fff; }
     .nav-link.blue { background: #0ea5e9; }
     .nav-link.green { background: #16a34a; }
+    .cancel-banner { background: #fef2f2; border: 2px solid #fecaca; color: #991b1b; padding: 14px; border-radius: 10px; margin-bottom: 12px; }
+    .cancel-banner .title { font-weight: 800; font-size: 15px; display: block; }
+    .cancel-banner .reason { font-size: 13px; margin-top: 6px; }
+    .cancel-banner .when { font-size: 11px; color: #b91c1c; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -60,8 +67,15 @@
     const orderInfo = document.getElementById('orderInfo');
 
     const statusLabels = {
-      pending: 'Pending', picked_up: 'Picked Up', in_transit: 'In Transit',
-      out_for_delivery: 'Out for Delivery', delivered: 'Delivered',
+      pending: 'Pending',
+      assigned: 'Assigned',
+      accepted: 'Accepted',
+      picked_up: 'Picked Up',
+      in_transit: 'In Transit',
+      out_for_delivery: 'Out for Delivery',
+      delivered: 'Delivered',
+      cancelled: 'Cancelled',
+      rejected: 'Rejected',
     };
 
     const DEFAULT_CENTER = [13.4549, -16.5790];
@@ -105,7 +119,7 @@
       div.className = 'event';
       div.innerHTML = `
         <div class="event-title">${statusLabels[status] || status}</div>
-        <div class="event-meta">${location || ''}${note ? ' — ' + note : ''} · ${new Date(time || Date.now()).toLocaleString()}</div>
+        <div class="event-meta">${location || ''}${note ? ' - ' + note : ''} · ${new Date(time || Date.now()).toLocaleString()}</div>
       `;
       timeline.appendChild(div);
     }
@@ -130,12 +144,16 @@
             <span class="status-badge status-${order.status}" id="statusBadge">${statusLabels[order.status] || order.status}</span>
           `;
 
-          const pLat = order.pickupLat || 13.4785;
-          const pLng = order.pickupLng || -16.6810;
-          const dLat = order.deliveryLat || 13.4443;
-          const dLng = order.deliveryLng || -16.6780;
+          const pLat = order.vendor_lat ?? order.pickupLat ?? 13.4785;
+          const pLng = order.vendor_lng ?? order.pickupLng ?? -16.6810;
+          const dLat = order.deliveryLat ?? 13.4443;
+          const dLng = order.deliveryLng ?? -16.6780;
+          const pickupLabel = order.vendor_name
+            ? (order.vendor_name + (order.vendor_address ? ' · ' + order.vendor_address : ''))
+            : order.pickupAddress;
+          const pickupAddr = order.vendor_address || order.pickupAddress;
 
-          pickupMarker = setMarker(pLat, pLng, 'Pickup: ' + order.pickupAddress, '#16a34a');
+          pickupMarker = setMarker(pLat, pLng, 'Pickup: ' + pickupLabel, '#16a34a');
           deliveryMarker = setMarker(dLat, dLng, 'Delivery: ' + order.deliveryAddress, '#dc2626');
 
           routeLine = L.polyline(
@@ -149,21 +167,31 @@
             riderMarker = setMarker(order.riderLat, order.riderLng, 'Rider: ' + (order.riderName || 'Yegg'), '#2563eb');
           }
 
-          const eventsHtml = order.events.map(e => `
+          const isCancelled = order.status === 'cancelled' || order.vendor_status === 'cancelled' || order.vendor_status === 'rejected';
+          const cancelBanner = isCancelled ? `
+            <div class="cancel-banner">
+              <span class="title">Order cancelled</span>
+              <div class="reason">${order.cancellation_reason || (order.status === 'cancelled' ? 'This order was cancelled.' : 'This order is no longer active.')}</div>
+              ${order.cancelled_at ? `<div class="when">Cancelled: ${new Date(order.cancelled_at).toLocaleString()}</div>` : ''}
+            </div>
+          ` : '';
+
+          const eventsHtml = (order.events || []).map(e => `
             <div class="event">
               <div class="event-title">${statusLabels[e.status] || e.status}</div>
-              <div class="event-meta">${e.location || ''}${e.note ? ' — ' + e.note : ''} · ${new Date(e.time).toLocaleString()}</div>
+              <div class="event-meta">${e.location || ''}${e.note ? ' - ' + e.note : ''} · ${new Date(e.time).toLocaleString()}</div>
             </div>
           `).join('');
 
           details.innerHTML = `
+            ${cancelBanner}
             <div class="timeline">${eventsHtml || '<div class="event-meta">No events yet.</div>'}</div>
             <div class="addresses">
-              <div><strong>Pickup:</strong> ${order.pickupAddress}</div>
+              <div><strong>Pickup:</strong> ${pickupLabel}</div>
               <div><strong>Delivery:</strong> ${order.deliveryAddress}</div>
               <div class="nav-links">
-                <a class="nav-link blue" target="_blank" href="${gmapUrl(order.deliveryLat, order.deliveryLng, order.deliveryAddress)}">🗺️ Navigate to Delivery</a>
-                <a class="nav-link green" target="_blank" href="${gmapUrl(order.pickupLat, order.pickupLng, order.pickupAddress)}">🗺️ Navigate to Pickup</a>
+                <a class="nav-link blue" target="_blank" href="${gmapUrl(order.deliveryLat, order.deliveryLng, order.deliveryAddress)}">Navigate to Delivery</a>
+                <a class="nav-link green" target="_blank" href="${gmapUrl(order.vendor_lat ?? order.pickupLat, order.vendor_lng ?? order.pickupLng, pickupAddr)}">Navigate to Pickup</a>
               </div>
             </div>
             <div class="rider-info">Rider: ${order.riderName || 'Assigning...'}</div>
